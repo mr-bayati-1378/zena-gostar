@@ -13,6 +13,7 @@ import '../ledger/ledger.dart';
 import '../ledger/drafts.dart';
 import 'event_flow.dart';
 import 'events_screen.dart';
+import 'assistant_screen.dart';
 import 'cheques_screen.dart';
 import 'inventory_screen.dart';
 import 'reports_screen.dart';
@@ -57,18 +58,6 @@ class HomeScreen extends StatelessWidget {
         children: [
           LargeTitle('امروز', subtitle: formatJalaliWithWeekday(today)),
           Group(
-            children: [
-              ListRow(
-                title: 'ثبت با عکس فاکتور',
-                subtitle: 'عکس بگیر؛ پیش‌نویس آماده می‌شود و تو تأیید می‌کنی.',
-                titleStyle: T.bodyStrong,
-                leading: const IconBadge(LucideIcons.camera, C.tint, size: 36),
-                onTap: () => soon('عکس فاکتور'),
-              ),
-            ],
-          ),
-          const _SectionsGroup(),
-          Group(
             header: 'چه شد؟',
             children: [
               for (final a in homeActions(profile))
@@ -88,6 +77,28 @@ class HomeScreen extends StatelessWidget {
                 ),
             ],
           ),
+          Group(
+            header: 'راه سریع‌تر',
+            children: [
+              ListRow(
+                title: 'ثبت با عکس فاکتور',
+                subtitle: 'عکس بگیر؛ پیش‌نویس آماده می‌شود و تو تأیید می‌کنی.',
+                leading: const IconBadge(LucideIcons.camera, C.tint),
+                onTap: () => startInvoicePhoto(context),
+              ),
+              ListRow(
+                title: 'به دستیار بگو',
+                subtitle: 'بنویس چه شد؛ فرم را برایت پر می‌کند.',
+                leading: const IconBadge(LucideIcons.sparkles, C.tint),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AssistantScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const _SectionsGroup(),
           _TodayGroup(today: today),
         ],
       ),

@@ -9,6 +9,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import 'assistant/assistant.dart';
 import 'core/business.dart';
 import 'core/money.dart';
 import 'data/database.dart';
@@ -17,14 +18,19 @@ import 'ledger/ledger.dart';
 import 'sync/sync_engine.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this._store, this._profile, this.ledger, {SyncEngine? sync})
-    : sync =
-          sync ??
-          SyncEngine(
-            ledger.db,
-            deviceId: ledger.deviceId,
-            deviceName: Platform.operatingSystem,
-          ) {
+  AppController(
+    this._store,
+    this._profile,
+    this.ledger, {
+    SyncEngine? sync,
+    this.assistantOverride,
+  }) : sync =
+           sync ??
+           SyncEngine(
+             ledger.db,
+             deviceId: ledger.deviceId,
+             deviceName: Platform.operatingSystem,
+           ) {
     // دستگاهی که قبل از این نسخه راه افتاده: پروفایلش را در دفتر هم بگذار
     final p = _profile;
     if (p != null && ledger.profileJson == null) {
@@ -41,12 +47,14 @@ class AppController extends ChangeNotifier {
     ProfileStore store, {
     Ledger? ledger,
     SyncEngine? sync,
+    AssistantClient? assistant,
   }) async => AppController(
     store,
     await store.load(),
     ledger ??
         Ledger.open(openLedgerDbInMemory(), deviceId: await store.deviceId()),
     sync: sync,
+    assistantOverride: assistant,
   );
 
   /// دفاتر و انبار این کسب‌وکار.
@@ -54,6 +62,16 @@ class AppController extends ChangeNotifier {
 
   /// همگام‌سازی با دستگاه‌های دیگر همین کسب‌وکار.
   final SyncEngine sync;
+
+  /// برای تست: به جای سرور واقعی دستیار.
+  final AssistantClient? assistantOverride;
+
+  /// دستیار هوشمند روی همان سرور همگام‌سازی؛ خالی یعنی سرور تنظیم نشده.
+  AssistantClient? get assistant {
+    if (assistantOverride != null) return assistantOverride;
+    final c = sync.config;
+    return c == null ? null : HttpAssistantClient(c);
+  }
 
   Timer? _soon, _every;
   bool _syncing = false;

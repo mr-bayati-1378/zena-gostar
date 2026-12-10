@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- همگام‌سازی و دستیار هوشمند. بدون اینترنت بقیه برنامه کامل کار می‌کند. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- usesCleartextTraffic: سروری که مشتری داخل شبکه خودش نصب کرده ممکن است HTTPS نداشته باشد. -->
     <application
+        android:usesCleartextTraffic="true"
         android:label="Zena Gostar"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

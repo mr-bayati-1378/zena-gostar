@@ -140,15 +140,18 @@ class _PartyFormState extends State<PartyForm> {
 
 /// انتخاب طرف حساب. برمی‌گرداند: شناسه طرف حساب.
 class PartyPicker extends StatefulWidget {
-  const PartyPicker({super.key, this.title = 'طرف حساب'});
+  const PartyPicker({super.key, this.title = 'طرف حساب', this.initialQuery});
   final String title;
+
+  /// اسمی که از قبل در جست‌وجو نوشته می‌شود (مثلاً اسمی که دستیار شنیده).
+  final String? initialQuery;
 
   @override
   State<PartyPicker> createState() => _PartyPickerState();
 }
 
 class _PartyPickerState extends State<PartyPicker> {
-  final _search = TextEditingController();
+  late final _search = TextEditingController(text: widget.initialQuery);
 
   @override
   void dispose() {

@@ -104,12 +104,14 @@ class _SyncScreenState extends State<SyncScreen> {
                 ),
                 Group(
                   header: 'سرور',
-                  footer: 'نشانی سروری که Zena Gostar روی آن نصب است.',
+                  footer: _url.text.trim().toLowerCase().startsWith('http://')
+                      ? 'این نشانی رمزگذاری ندارد (http). فقط برای سروری که داخل شبکه خودت است استفاده کن.'
+                      : 'نشانی سروری که Zena Gostar روی آن نصب است.',
                   children: [
                     FieldRow(
                       label: 'نشانی',
                       controller: _url,
-                      hint: 'https://…',
+                      hint: 'https://sync.example.ir',
                       ltr: true,
                       keyboardType: TextInputType.url,
                       maxLength: 200,

@@ -31,8 +31,57 @@ class _Line {
       Money.fromRial((price.rial * qty.value).round().toBigInt());
 }
 
+/// یک سطر کالا در پیش‌نویسی که دستیار ساخته.
+class PrefillLine {
+  const PrefillLine({required this.itemId, required this.qty, this.unitPrice});
+  final String itemId;
+  final Qty qty;
+
+  /// خالی = قیمت پیش‌فرض کالا.
+  final Money? unitPrice;
+}
+
+enum PrefillPay { cash, card, credit, cheque }
+
+/// پیش‌نویسی که دستیار هوشمند یا عکس فاکتور ساخته. فقط فرم را پر می‌کند؛
+/// کاربر می‌بیند، اصلاح می‌کند و خودش تأیید می‌کند.
+class EventPrefill {
+  const EventPrefill({
+    this.partyId,
+    this.unknownParty,
+    this.lines = const [],
+    this.unknownItems = const [],
+    this.amount,
+    this.discount,
+    this.pay,
+    this.chequeNumber,
+    this.chequeBank,
+    this.chequeDue,
+    this.category,
+    this.note,
+    this.source = DraftSource.ai,
+  });
+  final String? partyId;
+
+  /// اسمی که دستیار شنیده ولی در طرف حساب‌ها نیست.
+  final String? unknownParty;
+  final List<PrefillLine> lines;
+
+  /// کالاهایی که دستیار شنیده ولی تعریف نشده‌اند.
+  final List<String> unknownItems;
+  final Money? amount;
+  final Money? discount;
+  final PrefillPay? pay;
+  final String? chequeNumber, chequeBank, chequeDue;
+  final ExpenseCategory? category;
+  final String? note;
+  final DraftSource source;
+}
+
 class EventFlow extends StatefulWidget {
-  const EventFlow({super.key, required this.kind, this.partyId});
+  const EventFlow({super.key, required this.kind, this.partyId, this.prefill});
+
+  final EventPrefill? prefill;
 
   /// یکی از: sale، purchase، service، receive، pay، expense.
   final LedgerKind kind;
@@ -57,6 +106,56 @@ class _EventFlowState extends State<EventFlow> {
   _Pay _pay = _Pay.cash;
   ExpenseCategory _category = ExpenseCategory.other;
   String? _error;
+
+  bool _prefilled = false;
+
+  DraftSource get _source => widget.prefill?.source ?? DraftSource.user;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final f = widget.prefill;
+    if (f == null || _prefilled) return;
+    _prefilled = true;
+    final app = AppScope.of(context);
+    final profile = app.profile!;
+    final unit = profile.unit;
+    String text(Money? m) =>
+        m == null || m.isZero ? '' : m.format(unit: unit, withUnit: false);
+    _partyId ??= f.partyId;
+    for (final l in f.lines) {
+      final item = app.ledger.item(l.itemId);
+      _lines.add(
+        _Line(item, l.qty, l.unitPrice ?? _defaultPrice(app.ledger, item)),
+      );
+    }
+    _amount.text = text(f.amount);
+    _discount.text = text(f.discount);
+    _note.text = f.note ?? '';
+    _chqNumber.text = f.chequeNumber ?? '';
+    _chqBank.text = f.chequeBank ?? '';
+    _chqDue.text = f.chequeDue ?? '';
+    if (f.category != null) _category = f.category!;
+    final canCredit =
+        profile.has(Capability.credit) &&
+        kind != LedgerKind.receive &&
+        kind != LedgerKind.pay;
+    final canCheque =
+        profile.has(Capability.cheques) && kind != LedgerKind.expense;
+    _pay = switch (f.pay) {
+      PrefillPay.card => _Pay.card,
+      PrefillPay.credit when canCredit => _Pay.credit,
+      PrefillPay.cheque when canCheque => _Pay.cheque,
+      _ => _Pay.cash,
+    };
+  }
+
+  Money _defaultPrice(Ledger l, ItemInfo item) {
+    final price = kind == LedgerKind.sale
+        ? item.salePrice
+        : (item.purchasePrice ?? l.stock(item.id).averageCost);
+    return price == null ? Money.zero : _wholeRial(price);
+  }
 
   LedgerKind get kind => widget.kind;
   bool get _isInvoice => kind == LedgerKind.sale || kind == LedgerKind.purchase;
@@ -113,6 +212,7 @@ class _EventFlowState extends State<EventFlow> {
             invoiceDiscount: d,
             allowNegativeStock: true,
             note: note,
+            source: _source,
           )
         : PurchaseDraft(
             lines: lines,
@@ -120,6 +220,7 @@ class _EventFlowState extends State<EventFlow> {
             partyId: _partyId,
             invoiceDiscount: d,
             note: note,
+            source: _source,
           );
   }
 
@@ -177,12 +278,14 @@ class _EventFlowState extends State<EventFlow> {
           payments: _payments(unit, _total(unit)),
           partyId: _partyId,
           note: note,
+          source: _source,
         );
       case LedgerKind.receive:
         return ReceiveDraft(
           payments: _payments(unit, amount),
           partyId: _partyId,
           note: note,
+          source: _source,
         );
       case LedgerKind.pay:
         if (_partyId == null) {
@@ -192,6 +295,7 @@ class _EventFlowState extends State<EventFlow> {
           payments: _payments(unit, amount),
           partyId: _partyId!,
           note: note,
+          source: _source,
         );
       case LedgerKind.expense:
         return ExpenseDraft(
@@ -199,6 +303,7 @@ class _EventFlowState extends State<EventFlow> {
           category: _category,
           payments: _payments(unit, amount),
           note: note,
+          source: _source,
         );
       default:
         throw StateError('نوع رویداد پشتیبانی نمی‌شود: $kind');
@@ -226,7 +331,12 @@ class _EventFlowState extends State<EventFlow> {
 
   Future<void> _pickParty() async {
     final id = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => PartyPicker(title: _partyTitle)),
+      MaterialPageRoute(
+        builder: (_) => PartyPicker(
+          title: _partyTitle,
+          initialQuery: _partyId == null ? widget.prefill?.unknownParty : null,
+        ),
+      ),
     );
     if (id != null) {
       setState(() {
@@ -242,11 +352,8 @@ class _EventFlowState extends State<EventFlow> {
         .push<String>(MaterialPageRoute(builder: (_) => const ItemPicker()));
     if (id == null || !mounted) return;
     final item = app.ledger.item(id);
-    final price = kind == LedgerKind.sale
-        ? item.salePrice
-        : (item.purchasePrice ?? app.ledger.stock(id).averageCost);
     await _editLine(
-      _Line(item, Qty.of(1), price == null ? Money.zero : _wholeRial(price)),
+      _Line(item, Qty.of(1), _defaultPrice(app.ledger, item)),
       isNew: true,
     );
   }
@@ -317,6 +424,40 @@ class _EventFlowState extends State<EventFlow> {
             kindLabel(kind),
             subtitle: formatJalaliWithWeekday(DateTime.now()),
           ),
+          if (widget.prefill case final f?)
+            Group(
+              header: f.source == DraftSource.ocr
+                  ? 'از روی عکس فاکتور'
+                  : 'پیش‌نویس دستیار',
+              footer: 'هنوز چیزی ثبت نشده. نگاه کن درست باشد، بعد ادامه بده.',
+              children: [
+                if (f.unknownItems.isEmpty &&
+                    (f.unknownParty == null || _partyId != null))
+                  const ListRow(
+                    title: 'فرم را برایت پر کردم',
+                    leading: IconBadge(LucideIcons.sparkles, C.tint),
+                  ),
+                for (final name in f.unknownItems)
+                  ListRow(
+                    title: 'کالای «$name» را پیدا نکردم',
+                    subtitle: 'خودت از «کالای دیگر» اضافه‌اش کن',
+                    leading: const IconBadge(
+                      LucideIcons.triangleAlert,
+                      C.orange,
+                    ),
+                  ),
+                if (f.unknownParty != null && _partyId == null)
+                  ListRow(
+                    title: '«${f.unknownParty}» در طرف حساب‌ها نیست',
+                    subtitle: 'بزن تا انتخاب یا ساخته شود',
+                    leading: const IconBadge(
+                      LucideIcons.triangleAlert,
+                      C.orange,
+                    ),
+                    onTap: _pickParty,
+                  ),
+              ],
+            ),
           if (_isInvoice)
             Group(
               header: kind == LedgerKind.sale ? 'چه فروختی؟' : 'چه خریدی؟',

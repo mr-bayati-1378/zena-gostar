@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zena_gostar/app.dart';
 import 'package:zena_gostar/app_state.dart';
+import 'package:zena_gostar/assistant/assistant.dart';
 import 'package:zena_gostar/core/business.dart';
 import 'package:zena_gostar/core/money.dart';
 import 'package:zena_gostar/core/quantity.dart';
@@ -53,11 +54,11 @@ void main() {
     }
 
     Future<void> tap(WidgetTester t, String text) async {
-      await t.scrollUntilVisible(
-        find.text(text),
-        200,
-        scrollable: find.byType(Scrollable).last,
-      );
+      // تا وقتی متن ساخته نشده پایین برو (متن ممکن است بیش از یک بار روی صفحه باشد)
+      for (var i = 0; i < 50 && find.text(text).evaluate().isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).last, const Offset(0, -200));
+        await t.pump();
+      }
       await Scrollable.ensureVisible(
         t.element(find.text(text).first),
         alignment: 0.5,
@@ -457,5 +458,86 @@ void main() {
       );
       await shot(t, '36-settings');
     });
+
+    testWidgets('$device: دستیار و همگام‌سازی', (t) async {
+      await setSize(t);
+      final fake = _ShotAssistant();
+      final app = await AppController.load(
+        MemoryProfileStore(),
+        assistant: fake,
+      );
+      await app.createBusiness(
+        name: 'فروشگاه رضایی',
+        kind: BusinessKind.retail,
+        capabilities: kindPresets[BusinessKind.retail]!,
+        unit: MoneyUnit.toman,
+      );
+      final l = app.ledger;
+      final rice = l.addItem(
+        name: 'برنج طارم هاشمی',
+        unit: 'کیلو',
+        salePrice: Money.fromToman(125000),
+      );
+      l.post(
+        OpeningStockDraft(
+          lines: [
+            CostLine(
+              itemId: rice,
+              qty: Qty.of(80),
+              unitCost: Money.fromToman(98000),
+            ),
+          ],
+        ),
+      );
+      l.addParty(name: 'خانم احمدی');
+      app.ledgerChanged();
+      await t.pumpWidget(ZenaApp(controller: app, now: DateTime(2026, 12, 10)));
+      await shot(t, '41-home');
+      await tap(t, 'به دستیار بگو');
+      await t.enterText(
+        find.byType(TextField).first,
+        'دو کیلو و نیم برنج و یک ماکارونی به خانم احمدی نسیه دادم',
+      );
+      await shot(t, '42-assistant');
+      await tap(t, 'بفرست');
+      await shot(t, '43-assistant-draft');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('تنظیمات'));
+      await t.pumpAndSettle();
+      await tap(t, 'همگام‌سازی');
+      await shot(t, '44-sync-off');
+    });
   }
+}
+
+class _ShotAssistant implements AssistantClient {
+  @override
+  Future<AssistantIntent> ask(
+    String text,
+    Map<String, Object?> context,
+  ) async => const AssistantIntent({
+    'kind': 'sale',
+    'party': 'خانم احمدی',
+    'lines': [
+      {'item': 'برنج طارم هاشمی', 'qty': 2.5},
+      {'item': 'ماکارونی', 'qty': 1},
+    ],
+    'payment': 'credit',
+  });
+
+  @override
+  Future<AssistantIntent> invoicePhoto(
+    List<int> bytes,
+    String fileName,
+    Map<String, Object?> context,
+  ) async => const AssistantIntent({'kind': 'unclear'});
+
+  @override
+  Future<List<CounterpartEntry>> statement(
+    List<int> bytes,
+    String fileName,
+  ) async => const [];
 }

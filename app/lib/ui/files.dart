@@ -41,3 +41,15 @@ Future<String?> pickTextFile() async {
   if (file == null) return null;
   return decodeStatementBytes(await file.readAsBytes());
 }
+
+const _statementFiles = XTypeGroup(
+  label: 'صورتحساب',
+  extensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+);
+
+/// عکس یا PDF صورتحساب؛ (اسم فایل، بایت‌ها) یا null اگر لغو شد.
+Future<(String, List<int>)?> pickStatementScan() async {
+  final file = await openFile(acceptedTypeGroups: const [_statementFiles]);
+  if (file == null) return null;
+  return (file.name, await file.readAsBytes());
+}

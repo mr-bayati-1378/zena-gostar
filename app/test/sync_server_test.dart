@@ -32,18 +32,30 @@ void main() {
         final id = const Uuid().v4();
         return (
           ledger: Ledger.open(db, deviceId: id),
-          sync: SyncEngine(db, deviceId: id, deviceName: 'test')..configure(cfg),
+          sync: SyncEngine(db, deviceId: id, deviceName: 'test')
+            ..configure(cfg),
         );
       }
 
       final pc = device(), phone = device();
-      final rice = pc.ledger.addItem(name: 'برنج طارم', unit: 'کیسه', salePrice: t(600000));
+      final rice = pc.ledger.addItem(
+        name: 'برنج طارم',
+        unit: 'کیسه',
+        salePrice: t(600000),
+      );
       final supplier = pc.ledger.addParty(name: 'پخش البرز');
       pc.ledger.post(
         PurchaseDraft(
-          lines: [InvoiceLine(itemId: rice, qty: Qty.of(10), unitPrice: t(450000))],
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(10), unitPrice: t(450000)),
+          ],
           payments: [
-            NewCheque(number: '77', bank: 'ملت', dueDate: DateTime(2027, 1, 5), amount: t(2000000)),
+            NewCheque(
+              number: '77',
+              bank: 'ملت',
+              dueDate: DateTime(2027, 1, 5),
+              amount: t(2000000),
+            ),
           ],
           partyId: supplier,
         ),
@@ -60,11 +72,15 @@ void main() {
       // گوشی آفلاین می‌فروشد، کامپیوتر خرج ثبت می‌کند، بعد یکی می‌شوند
       phone.ledger.post(
         SaleDraft(
-          lines: [InvoiceLine(itemId: rice, qty: Qty.of(3), unitPrice: t(600000))],
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(3), unitPrice: t(600000)),
+          ],
           payments: [Settlement.cash(t(1800000))],
         ),
       );
-      pc.ledger.post(ExpenseDraft(amount: t(100000), category: ExpenseCategory.rent));
+      pc.ledger.post(
+        ExpenseDraft(amount: t(100000), category: ExpenseCategory.rent),
+      );
       for (var i = 0; i < 2; i++) {
         await phone.sync.sync();
         await pc.sync.sync();
@@ -80,7 +96,11 @@ void main() {
       // کلید اشتباه رد می‌شود
       final thief = device();
       thief.sync.configure(
-        SyncConfig(serverUrl: server, businessId: cfg.businessId, key: 'x' * 64),
+        SyncConfig(
+          serverUrl: server,
+          businessId: cfg.businessId,
+          key: 'x' * 64,
+        ),
       );
       await expectLater(thief.sync.sync(), throwsA(isA<SyncException>()));
       expect(thief.ledger.items(), isEmpty);

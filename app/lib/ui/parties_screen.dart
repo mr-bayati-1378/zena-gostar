@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../assistant/assistant.dart';
 import '../core/business.dart';
 import '../core/digits.dart';
 import '../core/jalali.dart';
@@ -550,6 +551,44 @@ class _ReconcileScreenState extends State<ReconcileScreen> {
   late List<CounterpartEntry>? _theirs = widget.initialTheirs;
   String? _error;
 
+  bool _reading = false;
+
+  /// عکس یا PDF صورتحساب را دستیار روی سرور می‌خواند؛ مقایسه همین‌جا و قطعی است.
+  Future<void> _scan() async {
+    final assistant = AppScope.of(context).assistant;
+    if (assistant == null) {
+      setState(
+        () => _error =
+            'خواندن عکس و PDF با دستیار است و سرور می‌خواهد. همگام‌سازی را در تنظیمات روشن کن، '
+            'یا فایل اکسل/CSV بده.',
+      );
+      return;
+    }
+    try {
+      final picked = await pickStatementScan();
+      if (picked == null) return;
+      setState(() {
+        _reading = true;
+        _error = null;
+      });
+      final rows = await assistant.statement(picked.$2, picked.$1);
+      if (!mounted) return;
+      setState(() {
+        if (rows.isEmpty) {
+          _error = 'سطری در این فایل پیدا نشد. عکس واضح‌تری بده.';
+        } else {
+          _theirs = rows;
+        }
+      });
+    } on AssistantException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } on Exception catch (e) {
+      if (mounted) setState(() => _error = 'فایل باز نشد: $e');
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
   Future<void> _pick() async {
     try {
       final text = await pickTextFile();
@@ -604,6 +643,15 @@ class _ReconcileScreenState extends State<ReconcileScreen> {
                   subtitle: 'خروجی اکسل یا CSV از نرم‌افزار او',
                   leading: const IconBadge(LucideIcons.fileUp, C.tint),
                   onTap: _pick,
+                ),
+                ListRow(
+                  title: _reading
+                      ? 'دارم صورتحساب را می‌خوانم…'
+                      : 'عکس یا PDF صورتحساب او',
+                  subtitle:
+                      'دستیار سطرهایش را می‌خواند؛ قبل از مقایسه نگاهشان کن',
+                  leading: const IconBadge(LucideIcons.scanText, C.gray),
+                  onTap: _reading ? null : _scan,
                 ),
               ],
             ),
