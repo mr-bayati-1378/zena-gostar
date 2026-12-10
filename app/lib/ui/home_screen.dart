@@ -9,7 +9,11 @@ import '../core/actions.dart';
 import '../core/digits.dart';
 import '../core/jalali.dart';
 import '../ledger/ledger.dart';
+import '../ledger/drafts.dart';
+import 'event_flow.dart';
+import 'events_screen.dart';
 import 'inventory_screen.dart';
+import 'parties_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'visuals.dart';
@@ -60,7 +64,7 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
-          if (needsStock(profile.capabilities)) _InventoryRow(),
+          const _SectionsGroup(),
           Group(
             header: 'چه شد؟',
             children: [
@@ -69,20 +73,19 @@ class HomeScreen extends StatelessWidget {
                   title: a.label,
                   subtitle: a.hint,
                   leading: IconBadge(a.icon, a.color),
-                  onTap: () => soon(a.label),
+                  onTap: () {
+                    final kind = _ledgerKind(a);
+                    if (kind == null) return soon(a.label);
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EventFlow(kind: kind),
+                      ),
+                    );
+                  },
                 ),
             ],
           ),
-          const Group(
-            header: 'امروز تا الان',
-            children: [
-              ListRow(
-                title: 'هنوز چیزی ثبت نشده',
-                subtitle:
-                    'اولین خرید یا فروشت را ثبت کن تا خلاصه روزت این‌جا بیاید.',
-              ),
-            ],
-          ),
+          _TodayGroup(today: today),
         ],
       ),
     );
@@ -90,25 +93,86 @@ class HomeScreen extends StatelessWidget {
 }
 
 /// ورودی «کالاها و انبار» با خلاصه: چند کالا، چندتا رو به اتمام.
-class _InventoryRow extends StatelessWidget {
+/// بخش‌های برنامه: طرف حساب‌ها و (اگر کسب‌وکار کالا دارد) انبار.
+class _SectionsGroup extends StatelessWidget {
+  const _SectionsGroup();
+
   @override
   Widget build(BuildContext context) {
-    final l = AppScope.of(context).ledger;
+    final app = AppScope.of(context);
+    final l = app.ledger;
+    final unit = app.profile!.unit;
     final count = l.items(kind: ItemKind.goods).length;
     final low = l.stockList(onlyLow: true).length;
+    final (owed, owe) = l.partyTotals();
+    final partiesSub = owed.isZero && owe.isZero
+        ? 'مشتری‌ها و فروشنده‌ها'
+        : [
+            if (!owed.isZero) 'طلب ${owed.format(unit: unit)}',
+            if (!owe.isZero) 'بدهی ${owe.format(unit: unit)}',
+          ].join('، ');
     return Group(
       children: [
         ListRow(
-          title: 'کالاها و انبار',
-          subtitle: count == 0
-              ? 'کالاهایت را تعریف کن'
-              : '${toFaDigits('$count')} کالا'
-                    '${low == 0 ? '' : '، ${toFaDigits('$low')} تا رو به اتمام'}',
-          leading: const IconBadge(LucideIcons.package, C.gray),
+          title: 'طرف حساب‌ها',
+          subtitle: partiesSub,
+          leading: const IconBadge(LucideIcons.users, C.gray),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const InventoryScreen()),
+            MaterialPageRoute<void>(builder: (_) => const PartiesScreen()),
           ),
         ),
+        if (needsStock(app.profile!.capabilities))
+          ListRow(
+            title: 'کالاها و انبار',
+            subtitle: count == 0
+                ? 'کالاهایت را تعریف کن'
+                : '${toFaDigits('$count')} کالا'
+                      '${low == 0 ? '' : '، ${toFaDigits('$low')} تا رو به اتمام'}',
+            leading: const IconBadge(LucideIcons.package, C.gray),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const InventoryScreen()),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+LedgerKind? _ledgerKind(EventKind k) => switch (k) {
+  EventKind.sale => LedgerKind.sale,
+  EventKind.purchase => LedgerKind.purchase,
+  EventKind.service => LedgerKind.service,
+  EventKind.receive => LedgerKind.receive,
+  EventKind.pay => LedgerKind.pay,
+  EventKind.expense => LedgerKind.expense,
+  EventKind.produce => null,
+};
+
+/// رویدادهای امروز، تازه‌ترین بالا.
+class _TodayGroup extends StatelessWidget {
+  const _TodayGroup({required this.today});
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppScope.of(context).ledger;
+    final start = DateTime(today.year, today.month, today.day);
+    final list = l.events(
+      from: start,
+      to: start.add(const Duration(days: 1)),
+      limit: 50,
+    );
+    return Group(
+      header: 'امروز تا الان',
+      children: [
+        if (list.isEmpty)
+          const ListRow(
+            title: 'هنوز چیزی ثبت نشده',
+            subtitle:
+                'اولین خرید یا فروشت را ثبت کن تا خلاصه روزت این‌جا بیاید.',
+          )
+        else
+          for (final e in list) EventRow(e),
       ],
     );
   }

@@ -23,6 +23,7 @@ import 'package:decimal/decimal.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/digits.dart';
 import '../core/money.dart';
 import '../core/quantity.dart';
 import 'chart.dart';
@@ -101,11 +102,12 @@ class PreviewJournalLine {
 class PreviewStockLine {
   const PreviewStockLine(
     this.itemName,
+    this.unit,
     this.warehouseName,
     this.qty,
     this.value,
   );
-  final String itemName;
+  final String itemName, unit;
   final String warehouseName;
 
   /// مثبت = ورود، منفی = خروج.
@@ -500,6 +502,7 @@ class Ledger {
         for (final m in p.moves)
           PreviewStockLine(
             _item(m.itemId)['name'] as String,
+            _item(m.itemId)['unit'] as String,
             _warehouseName(m.warehouseId),
             Qty.milli(m.qtyMilli),
             Money.fromRial(m.value),
@@ -509,6 +512,21 @@ class Ledger {
       invoice: p.calc,
     );
   }
+
+  /// محاسبه فاکتور (جمع، تخفیف، مالیات، قابل پرداخت) بدون بررسی تسویه —
+  /// برای نشان دادن «جمع» وقتی کاربر هنوز روش پرداخت را انتخاب نکرده.
+  InvoiceCalc quote(InvoiceDraft draft) => _invoiceStart(draft).calc!;
+
+  /// مبلغ خدمت با مالیات (اگر مالیات روشن باشد).
+  Money serviceTotal(Money amount) => Money.fromRial(
+    amount.rialInt +
+        (vatEnabled
+            ? roundHalfUp(
+                BigInt.from(amount.rialInt) * BigInt.from(vatRateBp),
+                BigInt.from(10000),
+              )
+            : 0),
+  );
 
   /// رویداد را با یک رویداد معکوس خنثی می‌کند. خود رویداد اصلی دست نمی‌خورد.
   PostedEvent reverse(String eventId, {String? note}) =>

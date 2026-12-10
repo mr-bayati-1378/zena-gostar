@@ -106,6 +106,48 @@ void main() {
     expect(out, contains('اختلاف (ریال),6500000'));
   });
 
+  test('فایل اکسل ویندوز فارسی (Windows-1256) و UTF-16 درست خوانده می‌شود', () {
+    // «تاریخ,بدهکار,بستانکار» به Windows-1256 — «ک» عربی (ك) مثل خروجی واقعی اکسل
+    final cp1256 = [
+      0xCA,
+      0xC7,
+      0xD1,
+      0xED,
+      0xCE,
+      0x2C,
+      0xC8,
+      0xCF,
+      0xE5,
+      0xDF,
+      0xC7,
+      0xD1,
+      0x2C, //
+      0xC8,
+      0xD3,
+      0xCA,
+      0xC7,
+      0xE4,
+      0xDF,
+      0xC7,
+      0xD1,
+      0x0A,
+      ...'1405/09/14,3000000,\n'.codeUnits,
+    ];
+    final rows = parseCounterpartCsv(decodeStatementBytes(cp1256));
+    expect(rows.single.amount, t(-300000));
+
+    const text = 'تاریخ\tمبلغ\n1405/09/14\t5000\n';
+    final utf16 = [
+      0xFF,
+      0xFE,
+      for (final c in text.codeUnits) ...[c & 0xFF, c >> 8],
+    ];
+    expect(
+      parseCounterpartCsv(decodeStatementBytes(utf16)).single.amount,
+      Money.fromRial(5000),
+    );
+  });
+
   test('فایل بدون ستون تاریخ/مبلغ خطای روشن می‌دهد', () {
     expect(
       () => parseCounterpartCsv('a,b\n1,2'),

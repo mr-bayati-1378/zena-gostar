@@ -11,7 +11,9 @@ import 'package:zena_gostar/core/money.dart';
 import 'package:zena_gostar/core/quantity.dart';
 import 'package:zena_gostar/data/profile_store.dart';
 import 'package:zena_gostar/ledger/drafts.dart';
+import 'package:zena_gostar/ledger/chart.dart';
 import 'package:zena_gostar/ledger/ledger.dart';
+import 'package:zena_gostar/ui/parties_screen.dart';
 
 Future<void> _loadFonts() async {
   final vaz = FontLoader('Vazirmatn');
@@ -54,6 +56,11 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).last,
       );
+      await Scrollable.ensureVisible(
+        t.element(find.text(text).first),
+        alignment: 0.5,
+      );
+      await t.pump();
       await t.tap(find.text(text).first);
       await t.pumpAndSettle();
     }
@@ -181,6 +188,138 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, 'کالای تازه');
       await shot(t, '15-item-form');
+    });
+
+    testWidgets('$device: رویدادها و طرف حساب‌ها', (t) async {
+      await setSize(t);
+      final app = await AppController.load(MemoryProfileStore());
+      await app.createBusiness(
+        name: 'فروشگاه رضایی',
+        kind: BusinessKind.retail,
+        capabilities: kindPresets[BusinessKind.retail]!,
+        unit: MoneyUnit.toman,
+      );
+      final l = app.ledger;
+      Money tm(int v) => Money.fromToman(v);
+      final rice = l.addItem(
+        name: 'برنج طارم هاشمی',
+        unit: 'کیلو',
+        purchasePrice: tm(98000),
+        salePrice: tm(125000),
+      );
+      final oil = l.addItem(
+        name: 'روغن سرخ‌کردنی ۱٫۵ لیتری',
+        unit: 'عدد',
+        purchasePrice: tm(210000),
+        salePrice: tm(245000),
+      );
+      final alborz = l.addParty(name: 'پخش البرز', phone: '02155667788');
+      final ahmadi = l.addParty(name: 'خانم احمدی', phone: '09121234567');
+      l.addParty(name: 'رستوران شب‌های تهران');
+      final d1 = DateTime(2026, 11, 28, 10), d2 = DateTime(2026, 12, 5, 16);
+      final today = DateTime(2026, 12, 10, 9, 30);
+      l.post(
+        PurchaseDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(100), unitPrice: tm(98000)),
+            InvoiceLine(itemId: oil, qty: Qty.of(24), unitPrice: tm(210000)),
+          ],
+          payments: [Settlement.bank(tm(5000000))],
+          partyId: alborz,
+          occurredAt: d1,
+        ),
+      );
+      l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(20), unitPrice: tm(125000)),
+          ],
+          payments: const [],
+          partyId: ahmadi,
+          occurredAt: d2,
+        ),
+      );
+      l.post(
+        ReceiveDraft(
+          payments: [Settlement.cash(tm(1000000))],
+          partyId: ahmadi,
+          occurredAt: today,
+        ),
+      );
+      l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(3), unitPrice: tm(125000)),
+            InvoiceLine(itemId: oil, qty: Qty.of(2), unitPrice: tm(245000)),
+          ],
+          payments: [Settlement.cash(tm(865000))],
+          occurredAt: today.add(const Duration(hours: 1)),
+        ),
+      );
+      l.post(
+        ExpenseDraft(
+          amount: tm(350000),
+          category: ExpenseCategory.transport,
+          occurredAt: today.add(const Duration(hours: 2)),
+        ),
+      );
+      app.ledgerChanged();
+
+      await t.pumpWidget(ZenaApp(controller: app, now: DateTime(2026, 12, 10)));
+      await shot(t, '21-home-events');
+      await tap(t, 'فروختم');
+      await tap(t, 'افزودن کالا');
+      await shot(t, '22-item-picker');
+      await tap(t, 'برنج طارم هاشمی');
+      await shot(t, '23-line');
+      await tap(t, 'افزودن');
+      await tap(t, 'نسیه');
+      await tap(t, 'انتخاب کن');
+      await tap(t, 'خانم احمدی');
+      await shot(t, '24-sale-form');
+      await tap(t, 'ادامه');
+      await shot(t, '25-confirm');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+      await tap(t, 'طرف حساب‌ها');
+      await shot(t, '26-parties');
+      await tap(t, 'خانم احمدی');
+      await shot(t, '27-party');
+      await tap(t, 'مغایرت‌گیری با صورتحساب او');
+      await shot(t, '28-reconcile-start');
+      t.state<NavigatorState>(find.byType(Navigator)).pop();
+      await t.pumpAndSettle();
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) => ReconcileScreen(
+                partyId: ahmadi,
+                initialTheirs: [
+                  CounterpartEntry(
+                    date: d2,
+                    amount: tm(2500000),
+                    ref: 'فاکتور ۱۱۸',
+                  ),
+                  CounterpartEntry(date: today, amount: tm(-900000)),
+                  CounterpartEntry(
+                    date: DateTime(2026, 12, 7),
+                    amount: tm(-200000),
+                    ref: 'کارت به کارت',
+                  ),
+                ],
+              ),
+            ),
+          );
+      await shot(t, '29-reconcile');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+      await tap(t, 'خرج کردم');
+      await shot(t, '30-expense');
     });
   }
 }

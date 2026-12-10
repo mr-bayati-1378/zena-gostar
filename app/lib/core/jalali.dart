@@ -41,3 +41,14 @@ String formatJalaliShort(DateTime date) {
 /// تاریخ شمسی واردشده را به DateTime میلادی تبدیل می‌کند.
 DateTime jalaliToDate(int year, int month, int day) =>
     Jalali(year, month, day).toDateTime();
+
+/// اول ماه شمسیِ [date]، با جابه‌جایی [offset] ماه (‎-1 = ماه قبل، 1 = ماه بعد).
+DateTime jalaliMonthStart(DateTime date, {int offset = 0}) {
+  final j = Jalali.fromDateTime(date);
+  final index = j.year * 12 + (j.month - 1) + offset;
+  return Jalali(index ~/ 12, index % 12 + 1, 1).toDateTime();
+}
+
+/// اول سال شمسیِ [date] (یکم فروردین).
+DateTime jalaliYearStart(DateTime date, {int offset = 0}) =>
+    Jalali(Jalali.fromDateTime(date).year + offset, 1, 1).toDateTime();

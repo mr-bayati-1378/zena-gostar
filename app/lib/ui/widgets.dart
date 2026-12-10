@@ -412,6 +412,64 @@ class FieldRow extends StatelessWidget {
   );
 }
 
+/// جعبه جست‌وجوی بالای فهرست‌ها.
+class SearchBox extends StatelessWidget {
+  const SearchBox({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+  });
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: TextField(
+      controller: controller,
+      style: T.body,
+      onChanged: (_) => onChanged(),
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixIcon: const Icon(
+          LucideIcons.search,
+          size: 20,
+          color: C.secondary,
+        ),
+      ),
+    ),
+  );
+}
+
+/// پیام خطا زیر فرم: می‌گوید چه شده و چه باید کرد.
+class ErrorNote extends StatelessWidget {
+  const ErrorNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: 16, end: 16, bottom: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 3),
+            child: Icon(LucideIcons.triangleAlert, size: 18, color: C.danger),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: T.body.copyWith(color: C.danger)),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 void showNote(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

@@ -106,6 +106,71 @@ class WarehouseInfo {
   final String id, name;
 }
 
+class PartyInfo {
+  const PartyInfo({
+    required this.id,
+    required this.name,
+    this.phone,
+    this.creditLimit,
+    this.archived = false,
+  });
+  final String id, name;
+  final String? phone;
+  final Money? creditLimit;
+  final bool archived;
+}
+
+/// خلاصه یک رویداد برای فهرست‌ها.
+class EventInfo {
+  const EventInfo({
+    required this.id,
+    required this.kind,
+    required this.seq,
+    required this.date,
+    required this.amount,
+    required this.paid,
+    required this.gross,
+    required this.discount,
+    required this.tax,
+    required this.additions,
+    required this.isReversal,
+    required this.isReversed,
+    this.partyId,
+    this.partyName,
+    this.note,
+    this.source = DraftSource.user,
+  });
+  final String id;
+  final LedgerKind kind;
+  final int? seq;
+  final DateTime date;
+  final Money amount, paid, gross, discount, tax, additions;
+
+  /// خودش یک رویداد معکوس است.
+  final bool isReversal;
+
+  /// بعداً برگردانده شده.
+  final bool isReversed;
+  final String? partyId, partyName, note;
+  final DraftSource source;
+}
+
+class EventLineInfo {
+  const EventLineInfo(
+    this.itemId,
+    this.itemName,
+    this.unit,
+    this.qty,
+    this.unitPrice,
+    this.discount,
+    this.tax,
+    this.net,
+  );
+  final String itemId, itemName, unit;
+  final Qty qty;
+  final Money unitPrice, discount, tax, net;
+}
+
 class StockRow {
   const StockRow(this.itemId, this.name, this.unit, this.level, this.minStock);
   final String itemId, name, unit;
@@ -487,6 +552,118 @@ extension LedgerReports on Ledger {
   );
 
   // ───────────── انبار ─────────────
+
+  // ───────────── طرف حساب‌ها و رویدادها ─────────────
+
+  PartyInfo party(String id) {
+    final r = db.select('SELECT * FROM parties WHERE id = ?', [id]);
+    if (r.isEmpty) throw const LedgerException('طرف حساب پیدا نشد.');
+    return _partyInfo(r.first);
+  }
+
+  List<PartyInfo> parties({String? query, bool includeArchived = false}) {
+    final q = query == null ? '' : _norm(query);
+    return [
+      for (final r in db.select('SELECT * FROM parties ORDER BY name'))
+        if ((includeArchived || r['archived'] == 0) &&
+            (q.isEmpty ||
+                _norm(r['name'] as String).contains(q) ||
+                ((r['phone'] as String?) ?? '').contains(toEnDigits(q))))
+          _partyInfo(r),
+    ];
+  }
+
+  PartyInfo _partyInfo(Row r) => PartyInfo(
+    id: r['id'] as String,
+    name: r['name'] as String,
+    phone: r['phone'] as String?,
+    creditLimit: r['credit_limit'] == null
+        ? null
+        : Money.fromRial(r['credit_limit'] as int),
+    archived: r['archived'] == 1,
+  );
+
+  /// رویدادها، تازه‌ترین اول. [from] شامل، [to] انحصاری.
+  List<EventInfo> events({
+    DateTime? from,
+    DateTime? to,
+    String? partyId,
+    Set<LedgerKind>? kinds,
+    int limit = 200,
+  }) => [
+    for (final r in db.select(
+      '''SELECT e.*, p.name party_name,
+          EXISTS (SELECT 1 FROM events x WHERE x.reverses_id = e.id) reversed
+        FROM events e LEFT JOIN parties p ON p.id = e.party_id
+        WHERE e.occurred_at >= ? AND e.occurred_at < ? AND (? IS NULL OR e.party_id = ?)
+        ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT ?''',
+      [_from(from), _to(to), partyId, partyId, limit],
+    ))
+      if (kinds == null ||
+          kinds.contains(LedgerKind.values.byName(r['kind'] as String)))
+        _eventInfo(r),
+  ];
+
+  EventInfo event(String id) {
+    final r = db.select(
+      '''SELECT e.*, p.name party_name,
+          EXISTS (SELECT 1 FROM events x WHERE x.reverses_id = e.id) reversed
+        FROM events e LEFT JOIN parties p ON p.id = e.party_id WHERE e.id = ?''',
+      [id],
+    );
+    if (r.isEmpty) throw const LedgerException('این رویداد پیدا نشد.');
+    return _eventInfo(r.first);
+  }
+
+  EventInfo _eventInfo(Row r) => EventInfo(
+    id: r['id'] as String,
+    kind: LedgerKind.values.byName(r['kind'] as String),
+    seq: r['seq'] as int?,
+    date: DateTime.parse(r['occurred_at'] as String),
+    amount: Money.fromRial(r['amount'] as int),
+    paid: Money.fromRial(r['paid'] as int),
+    gross: Money.fromRial(r['gross'] as int),
+    discount: Money.fromRial(r['discount'] as int),
+    tax: Money.fromRial(r['tax'] as int),
+    additions: Money.fromRial(r['additions'] as int),
+    isReversal: r['reverses_id'] != null,
+    isReversed: r['reversed'] == 1,
+    partyId: r['party_id'] as String?,
+    partyName: r['party_name'] as String?,
+    note: r['note'] as String?,
+    source: DraftSource.values.asNameMap()[r['source']] ?? DraftSource.user,
+  );
+
+  List<EventLineInfo> eventLines(String eventId) => [
+    for (final r in db.select(
+      '''SELECT l.*, i.name, i.unit FROM event_lines l JOIN items i ON i.id = l.item_id
+        WHERE l.event_id = ? ORDER BY l.line_no''',
+      [eventId],
+    ))
+      EventLineInfo(
+        r['item_id'] as String,
+        r['name'] as String,
+        r['unit'] as String,
+        Qty.milli(r['qty_milli'] as int),
+        Money.fromRial(r['unit_price'] as int),
+        Money.fromRial(r['discount'] as int),
+        Money.fromRial(r['tax'] as int),
+        Money.fromRial(r['net'] as int),
+      ),
+  ];
+
+  /// جمع طلب‌ها (مثبت) و بدهی‌ها (مثبت) از همه طرف حساب‌ها.
+  (Money owedToUs, Money weOwe) partyTotals() {
+    var a = Money.zero, b = Money.zero;
+    for (final v in partyBalances().values) {
+      if (v.isNegative) {
+        b -= v;
+      } else {
+        a += v;
+      }
+    }
+    return (a, b);
+  }
 
   ItemInfo item(String id) => _itemInfo(_item(id));
 

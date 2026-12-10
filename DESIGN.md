@@ -25,7 +25,7 @@ sale green `#248A3D` · purchase orange `#C93400` · receive blue `#0040DD` · p
 ## Type
 Vazirmatn (Farsi-digit build, bundled; never system fonts). Four sizes only:
 `largeTitle` 30/700 · `title` 20/700 · `body` 16.5/400 (`bodyStrong` 500) · `footnote` 13.5.
-Line height 1.35–1.6 for Persian. Money: `T.amount` (tabular figures). Latin codes: `T.code` (monospace, LTR, so FD digits do not Persianize them).
+Line height 1.35–1.6 for Persian. Money: `T.amount` (proportional figures: the Persian zero is narrow, so tabular spacing pulls numbers apart). Latin codes: `T.code` (monospace, LTR, so FD digits do not Persianize them).
 
 ## Layout
 - Content column max 640px, centered; `PageBar` (app bar) shares the column width, so on desktop the header never detaches from the content.

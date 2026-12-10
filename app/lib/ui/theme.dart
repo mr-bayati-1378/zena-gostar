@@ -87,14 +87,14 @@ abstract final class T {
     color: C.label,
   );
 
-  /// برای مبالغ و عددها: رقم‌ها هم‌عرض، تا ستون‌ها مرتب بمانند.
+  /// برای مبالغ و عددها. رقم هم‌عرض نمی‌خواهیم: صفر فارسی باریک است و با
+  /// عرض ثابت، عدد «۱٬۰۰۰٬۰۰۰» از هم باز و ناخوانا می‌شود.
   static const amount = TextStyle(
     fontFamily: _f,
     fontSize: 16.5,
     height: 1.55,
     fontWeight: FontWeight.w500,
     color: C.label,
-    fontFeatures: [FontFeature.tabularFigures()],
   );
 }
 
