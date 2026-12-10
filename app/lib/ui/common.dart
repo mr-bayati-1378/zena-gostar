@@ -106,3 +106,16 @@ String owesText(Money balance, MoneyUnit unit) {
       ? 'تو ${abs.format(unit: unit)} بدهکاری'
       : '${abs.format(unit: unit)} از او طلب داری';
 }
+
+/// وضعیت چک به زبان روزمره.
+String chequeEveryday(String status) => switch (status) {
+  'inHand' => 'پیش توست',
+  'deposited' => 'در بانک، منتظر پاس شدن',
+  'cleared' => 'پاس شد',
+  'bounced' => 'برگشت خورد',
+  'endorsed' => 'به کس دیگری دادی',
+  'returned' => 'پس داده شد',
+  'issued' => 'هنوز پاس نشده',
+  'void' => 'باطل',
+  _ => status,
+};

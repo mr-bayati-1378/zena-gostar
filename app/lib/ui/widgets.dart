@@ -173,6 +173,7 @@ class ListRow extends StatelessWidget {
     this.onTap,
     this.showChevron = true,
     this.titleStyle,
+    this.subtitleStyle,
   });
 
   final String title;
@@ -182,6 +183,7 @@ class ListRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool showChevron;
   final TextStyle? titleStyle;
+  final TextStyle? subtitleStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +200,8 @@ class ListRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: titleStyle ?? T.body),
-                  if (subtitle != null) Text(subtitle!, style: T.footnote),
+                  if (subtitle != null)
+                    Text(subtitle!, style: subtitleStyle ?? T.footnote),
                 ],
               ),
             ),
@@ -306,7 +309,7 @@ class PrimaryButton extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 8)],
-          Text(label),
+          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
         ],
       ),
     ),

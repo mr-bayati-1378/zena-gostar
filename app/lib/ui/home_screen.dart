@@ -6,13 +6,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../core/actions.dart';
+import '../core/business.dart';
 import '../core/digits.dart';
 import '../core/jalali.dart';
 import '../ledger/ledger.dart';
 import '../ledger/drafts.dart';
 import 'event_flow.dart';
 import 'events_screen.dart';
+import 'cheques_screen.dart';
 import 'inventory_screen.dart';
+import 'reports_screen.dart';
 import 'parties_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -105,6 +108,7 @@ class _SectionsGroup extends StatelessWidget {
     final count = l.items(kind: ItemKind.goods).length;
     final low = l.stockList(onlyLow: true).length;
     final (owed, owe) = l.partyTotals();
+    final dueSoon = l.chequesDue().length;
     final partiesSub = owed.isZero && owe.isZero
         ? 'مشتری‌ها و فروشنده‌ها'
         : [
@@ -133,6 +137,25 @@ class _SectionsGroup extends StatelessWidget {
               MaterialPageRoute<void>(builder: (_) => const InventoryScreen()),
             ),
           ),
+        if (app.profile!.has(Capability.cheques))
+          ListRow(
+            title: 'چک‌ها',
+            subtitle: dueSoon == 0
+                ? 'چک‌هایی که گرفته‌ای و داده‌ای'
+                : '${toFaDigits('$dueSoon')} چک تا یک هفته دیگر سررسید دارد',
+            leading: const IconBadge(LucideIcons.scrollText, C.gray),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const ChequesScreen()),
+            ),
+          ),
+        ListRow(
+          title: 'گزارش‌ها',
+          subtitle: 'سود، دارایی، بدهی',
+          leading: const IconBadge(LucideIcons.chartNoAxesColumn, C.gray),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const ReportsScreen()),
+          ),
+        ),
       ],
     );
   }

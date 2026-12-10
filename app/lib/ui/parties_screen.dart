@@ -156,6 +156,37 @@ enum StatementRange {
   final String label;
 }
 
+/// مرز بازه: [from] شامل، [to] انحصاری.
+(DateTime?, DateTime?) rangeBounds(
+  StatementRange range,
+  DateTime? from,
+  DateTime? to, {
+  DateTime? now,
+}) {
+  final n = now ?? DateTime.now();
+  return switch (range) {
+    StatementRange.all => (null, null),
+    StatementRange.thisMonth => (
+      jalaliMonthStart(n),
+      jalaliMonthStart(n, offset: 1),
+    ),
+    StatementRange.lastMonth => (
+      jalaliMonthStart(n, offset: -1),
+      jalaliMonthStart(n),
+    ),
+    StatementRange.thisYear => (
+      jalaliYearStart(n),
+      jalaliYearStart(n, offset: 1),
+    ),
+    StatementRange.custom => (from, to?.add(const Duration(days: 1))),
+  };
+}
+
+String rangeLabel(StatementRange range, DateTime? from, DateTime? to) =>
+    range != StatementRange.custom
+    ? range.label
+    : '${from == null ? 'اول' : formatJalaliShort(from)} تا ${to == null ? 'امروز' : formatJalaliShort(to)}';
+
 class PartyScreen extends StatefulWidget {
   const PartyScreen({super.key, required this.partyId});
   final String partyId;
@@ -168,36 +199,15 @@ class _PartyScreenState extends State<PartyScreen> {
   StatementRange _range = StatementRange.all;
   DateTime? _from, _to;
 
-  /// [from] شامل، [to] انحصاری.
-  (DateTime?, DateTime?) _bounds() {
-    final now = DateTime.now();
-    return switch (_range) {
-      StatementRange.all => (null, null),
-      StatementRange.thisMonth => (
-        jalaliMonthStart(now),
-        jalaliMonthStart(now, offset: 1),
-      ),
-      StatementRange.lastMonth => (
-        jalaliMonthStart(now, offset: -1),
-        jalaliMonthStart(now),
-      ),
-      StatementRange.thisYear => (
-        jalaliYearStart(now),
-        jalaliYearStart(now, offset: 1),
-      ),
-      StatementRange.custom => (_from, _to?.add(const Duration(days: 1))),
-    };
-  }
+  (DateTime?, DateTime?) _bounds() => rangeBounds(_range, _from, _to);
 
-  String get _rangeLabel => _range != StatementRange.custom
-      ? _range.label
-      : '${_from == null ? 'اول' : formatJalaliShort(_from!)} تا ${_to == null ? 'امروز' : formatJalaliShort(_to!)}';
+  String get _rangeLabel => rangeLabel(_range, _from, _to);
 
   Future<void> _pickRange() async {
     final r = await Navigator.of(context)
         .push<(StatementRange, DateTime?, DateTime?)>(
           MaterialPageRoute(
-            builder: (_) => _RangePicker(range: _range, from: _from, to: _to),
+            builder: (_) => RangePicker(range: _range, from: _from, to: _to),
           ),
         );
     if (r != null) {
@@ -291,7 +301,7 @@ class _PartyScreenState extends State<PartyScreen> {
               for (final c in openCheques)
                 ListRow(
                   title: c.incoming
-                      ? 'چک او، ${c.statusLabel}'
+                      ? 'چک او، ${chequeEveryday(c.status)}'
                       : 'چک تو، هنوز پاس نشده',
                   subtitle: 'سررسید ${formatJalali(c.dueDate)}، بانک ${c.bank}',
                   trailing: Text(
@@ -424,16 +434,16 @@ class _PartyScreenState extends State<PartyScreen> {
   }
 }
 
-class _RangePicker extends StatefulWidget {
-  const _RangePicker({required this.range, this.from, this.to});
+class RangePicker extends StatefulWidget {
+  const RangePicker({super.key, required this.range, this.from, this.to});
   final StatementRange range;
   final DateTime? from, to;
 
   @override
-  State<_RangePicker> createState() => _RangePickerState();
+  State<RangePicker> createState() => RangePickerState();
 }
 
-class _RangePickerState extends State<_RangePicker> {
+class RangePickerState extends State<RangePicker> {
   late StatementRange _range = widget.range;
   late final _from = TextEditingController(
     text: widget.from == null ? '' : formatJalaliShort(widget.from!),

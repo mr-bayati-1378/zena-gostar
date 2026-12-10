@@ -218,6 +218,10 @@ class Ledger {
   }
 
   /// بستن دوره: هیچ رویدادی با تاریخ تا این روز ثبت نمی‌شود.
+  /// حالت حسابدار: تراز آزمایشی، ترازنامه و سندها دیده می‌شوند.
+  bool get accountantMode => _setting('accountant_mode') == '1';
+  set accountantMode(bool on) => _setSetting('accountant_mode', on ? '1' : '0');
+
   DateTime? get lockedUntil {
     final v = _setting('locked_until');
     return v == null ? null : DateTime.parse(v);

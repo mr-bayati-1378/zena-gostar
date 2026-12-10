@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../core/business.dart';
+import '../core/digits.dart';
+import '../ledger/ledger.dart';
 import '../core/money.dart';
 import 'onboarding.dart' show capabilityGroups;
 import 'theme.dart';
@@ -58,6 +60,67 @@ class SettingsScreen extends StatelessWidget {
                   selected: p.unit == u,
                   onTap: () => app.update(unit: u),
                 ),
+            ],
+          ),
+          Group(
+            header: 'پول و مالیات',
+            children: [
+              ListRow(
+                title: 'صندوق و حساب‌های بانکی',
+                subtitle: app.ledger
+                    .moneyAccounts()
+                    .map((a) => a.name)
+                    .join('، '),
+                leading: const IconBadge(LucideIcons.landmark, C.gray),
+                onTap: () => _push(context, const _MoneyAccounts()),
+              ),
+              SwitchRow(
+                title: 'مالیات ارزش افزوده',
+                subtitle: app.ledger.vatEnabled
+                    ? '${toFaDigits(_percent(app.ledger.vatRateBp))} درصد روی فاکتورها حساب می‌شود'
+                    : 'روی فاکتورها حساب نمی‌شود',
+                value: app.ledger.vatEnabled,
+                onChanged: (on) {
+                  app.ledger.setVat(enabled: on);
+                  app.ledgerChanged();
+                },
+              ),
+              if (app.ledger.vatEnabled)
+                ListRow(
+                  title: 'درصد مالیات',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${toFaDigits(_percent(app.ledger.vatRateBp))}٪',
+                        style: T.body.copyWith(color: C.secondary),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        LucideIcons.chevronLeft,
+                        size: 20,
+                        color: C.tertiary,
+                      ),
+                    ],
+                  ),
+                  onTap: () => _push(context, const _VatRate()),
+                ),
+            ],
+          ),
+          Group(
+            header: 'حسابدار',
+            footer:
+                'اگر حسابدار داری، این را روشن کن تا در «گزارش‌ها» تراز آزمایشی، '
+                'ترازنامه و خروجی فایل را ببیند. کار روزمره تو عوض نمی‌شود.',
+            children: [
+              SwitchRow(
+                title: 'حالت حسابدار',
+                value: app.ledger.accountantMode,
+                onChanged: (on) {
+                  app.ledger.accountantMode = on;
+                  app.ledgerChanged();
+                },
+              ),
             ],
           ),
           Group(
@@ -260,4 +323,162 @@ class _ImportCodeState extends State<_ImportCode> {
       ),
     ),
   );
+}
+
+/// ۱۰۰۰ → «10»، ۹۵۰ → «9.5».
+String _percent(int bp) {
+  final whole = bp ~/ 100, frac = bp % 100;
+  if (frac == 0) return '$whole';
+  return '$whole.${frac.toString().padLeft(2, '0').replaceFirst(RegExp(r'0+$'), '')}';
+}
+
+class _VatRate extends StatefulWidget {
+  const _VatRate();
+  @override
+  State<_VatRate> createState() => _VatRateState();
+}
+
+class _VatRateState extends State<_VatRate> {
+  final _c = TextEditingController();
+  String? _error;
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded) return;
+    _loaded = true;
+    _c.text = toFaDigits(_percent(AppScope.of(context).ledger.vatRateBp));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final app = AppScope.of(context);
+    final v = double.tryParse(toEnDigits(_c.text.trim()).replaceAll('٫', '.'));
+    if (v == null || v < 0 || v > 100) {
+      setState(() => _error = 'درصد را بین ۰ تا ۱۰۰ بنویس.');
+      return;
+    }
+    app.ledger.setVat(rateBp: (v * 100).round());
+    app.ledgerChanged();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: PageBar(title: const Text('درصد مالیات')),
+    body: PageColumn(
+      children: [
+        const SizedBox(height: 12),
+        Group(
+          footer: 'فقط روی فاکتورهای بعد از این اثر دارد؛ فاکتورهای ثبت‌شده عوض نمی‌شوند.',
+          children: [
+            FieldRow(
+              label: 'درصد',
+              controller: _c,
+              suffix: '٪',
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              maxLength: 5,
+              onChanged: (_) => setState(() => _error = null),
+            ),
+          ],
+        ),
+        if (_error != null) ErrorNote(_error!),
+      ],
+    ),
+    bottomNavigationBar: BottomAction(
+      child: PrimaryButton(label: 'ذخیره', onPressed: _save),
+    ),
+  );
+}
+
+class _MoneyAccounts extends StatefulWidget {
+  const _MoneyAccounts();
+  @override
+  State<_MoneyAccounts> createState() => _MoneyAccountsState();
+}
+
+class _MoneyAccountsState extends State<_MoneyAccounts> {
+  final _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final app = AppScope.of(context);
+    try {
+      app.ledger.addMoneyAccount(_name.text, bank: true);
+      app.ledgerChanged();
+      setState(() {
+        _name.clear();
+        _error = null;
+      });
+    } on LedgerException catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final l = app.ledger;
+    final unit = app.profile!.unit;
+    return Scaffold(
+      appBar: PageBar(title: const Text('صندوق و حساب‌ها')),
+      body: PageColumn(
+        children: [
+          const SizedBox(height: 12),
+          Group(
+            children: [
+              for (final a in l.moneyAccounts())
+                ListRow(
+                  title: a.name,
+                  subtitle: a.isBank ? 'حساب بانکی' : 'پول نقد',
+                  leading: IconBadge(
+                    a.isBank ? LucideIcons.landmark : LucideIcons.wallet,
+                    C.gray,
+                  ),
+                  trailing: Text(
+                    l.balanceOf(a.id).format(unit: unit),
+                    style: T.amount.copyWith(color: C.secondary),
+                  ),
+                ),
+            ],
+          ),
+          Group(
+            header: 'حساب بانکی تازه',
+            footer: 'اگر چند حساب یا کارت‌خوان داری، هر کدام را جدا اضافه کن.',
+            children: [
+              FieldRow(
+                label: 'اسم حساب',
+                controller: _name,
+                hint: 'مثلاً ملت، کارت‌خوان',
+                maxLength: 30,
+                onChanged: (_) => setState(() => _error = null),
+              ),
+            ],
+          ),
+          if (_error != null) ErrorNote(_error!),
+        ],
+      ),
+      bottomNavigationBar: BottomAction(
+        child: PrimaryButton(
+          label: 'افزودن حساب',
+          onPressed: _name.text.trim().isEmpty ? null : _add,
+        ),
+      ),
+    );
+  }
 }

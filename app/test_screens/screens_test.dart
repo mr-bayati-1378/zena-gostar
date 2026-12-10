@@ -13,7 +13,9 @@ import 'package:zena_gostar/data/profile_store.dart';
 import 'package:zena_gostar/ledger/drafts.dart';
 import 'package:zena_gostar/ledger/chart.dart';
 import 'package:zena_gostar/ledger/ledger.dart';
+import 'package:zena_gostar/ui/cheques_screen.dart';
 import 'package:zena_gostar/ui/parties_screen.dart';
+import 'package:zena_gostar/ui/reports_screen.dart';
 
 Future<void> _loadFonts() async {
   final vaz = FontLoader('Vazirmatn');
@@ -320,6 +322,140 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, 'خرج کردم');
       await shot(t, '30-expense');
+    });
+
+    testWidgets('$device: چک‌ها و گزارش‌ها', (t) async {
+      await setSize(t);
+      final app = await AppController.load(MemoryProfileStore());
+      await app.createBusiness(
+        name: 'پخش مواد غذایی رضایی',
+        kind: BusinessKind.wholesale,
+        capabilities: kindPresets[BusinessKind.wholesale]!,
+        unit: MoneyUnit.toman,
+      );
+      final l = app.ledger;
+      Money tm(int v) => Money.fromToman(v);
+      final now = DateTime(2026, 12, 10, 12);
+      final rice = l.addItem(
+        name: 'برنج طارم هاشمی',
+        unit: 'کیسه',
+        purchasePrice: tm(980000),
+        salePrice: tm(1250000),
+      );
+      final alborz = l.addParty(name: 'پخش البرز');
+      final ahmadi = l.addParty(name: 'سوپرمارکت احمدی');
+      final karimi = l.addParty(name: 'فروشگاه کریمی');
+      l.post(
+        OwnerDraft(
+          amount: tm(80000000),
+          withdraw: false,
+          occurredAt: DateTime(2026, 11, 22),
+        ),
+      );
+      l.post(
+        PurchaseDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(100), unitPrice: tm(980000)),
+          ],
+          payments: [
+            Settlement.cash(tm(30000000)),
+            NewCheque(
+              number: '771203',
+              bank: 'ملت',
+              dueDate: DateTime(2027, 1, 5),
+              amount: tm(40000000),
+            ),
+          ],
+          partyId: alborz,
+          occurredAt: DateTime(2026, 11, 24),
+        ),
+      );
+      l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(30), unitPrice: tm(1250000)),
+          ],
+          payments: [
+            NewCheque(
+              number: '120045',
+              bank: 'صادرات',
+              dueDate: DateTime(2026, 12, 14),
+              amount: tm(20000000),
+            ),
+          ],
+          partyId: ahmadi,
+          occurredAt: DateTime(2026, 11, 27),
+        ),
+      );
+      l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(itemId: rice, qty: Qty.of(20), unitPrice: tm(1250000)),
+          ],
+          payments: [
+            Settlement.bank(tm(10000000)),
+            NewCheque(
+              number: '558812',
+              bank: 'تجارت',
+              dueDate: DateTime(2026, 12, 8),
+              amount: tm(15000000),
+            ),
+          ],
+          partyId: karimi,
+          occurredAt: DateTime(2026, 12, 2),
+        ),
+      );
+      l.post(
+        ExpenseDraft(
+          amount: tm(4500000),
+          category: ExpenseCategory.rent,
+          occurredAt: DateTime(2026, 12, 1),
+        ),
+      );
+      l.post(
+        ExpenseDraft(
+          amount: tm(1200000),
+          category: ExpenseCategory.transport,
+          occurredAt: DateTime(2026, 12, 3),
+        ),
+      );
+      l.accountantMode = true;
+      app.ledgerChanged();
+
+      await t.pumpWidget(ZenaApp(controller: app, now: now));
+      await shot(t, '31-home-wholesale');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(builder: (_) => ChequesScreen(now: now)),
+          );
+      await shot(t, '32-cheques');
+      await tap(t, 'فروشگاه کریمی');
+      await shot(t, '33-cheque');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            MaterialPageRoute<void>(builder: (_) => ReportsScreen(now: now)),
+          );
+      await shot(t, '34-reports');
+      await tap(t, 'تراز آزمایشی و ترازنامه');
+      await shot(t, '35-accountant');
+      t
+          .state<NavigatorState>(find.byType(Navigator))
+          .popUntil((r) => r.isFirst);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('تنظیمات'));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('حالت حسابدار'),
+        300,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await shot(t, '36-settings');
     });
   }
 }

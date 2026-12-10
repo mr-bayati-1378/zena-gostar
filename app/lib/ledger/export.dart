@@ -123,6 +123,29 @@ String reconciliationCsv(Ledger l, String partyId, PartyReconciliation r) {
   return _csv(rows);
 }
 
+/// تراز آزمایشی (گردش بدهکار/بستانکار و مانده هر حساب) برای حسابدار. مبالغ به ریال.
+String trialBalanceCsv(Ledger l, {DateTime? from, DateTime? to}) {
+  final tb = l.trialBalance(from: from, to: to);
+  return _csv([
+    ['کد', 'حساب', 'گردش بدهکار', 'گردش بستانکار', 'مانده', 'ماهیت مانده'],
+    for (final r in tb.rows)
+      if (!r.debit.isZero || !r.credit.isZero)
+        [
+          r.code,
+          r.name,
+          _n(r.debit),
+          _n(r.credit),
+          _n(
+            (r.debit - r.credit).isNegative
+                ? r.credit - r.debit
+                : r.debit - r.credit,
+          ),
+          _side(r.debit - r.credit),
+        ],
+    ['', 'جمع', _n(tb.totalDebit), _n(tb.totalCredit), '', ''],
+  ]);
+}
+
 /// صورتحساب طرف حساب (CSV) را می‌خواند. ستون‌های بدهکار/بستانکار از دید
 /// دفتر خود اوست (حساب ما در دفتر او). اگر فقط ستون «مبلغ» باشد، مثبت یعنی
 /// در دفتر او بستانکار شده‌ایم (از ما خریده).
