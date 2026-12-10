@@ -6,16 +6,32 @@ import 'package:uuid/uuid.dart';
 
 import 'core/business.dart';
 import 'core/money.dart';
+import 'data/database.dart';
 import 'data/profile_store.dart';
+import 'ledger/ledger.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this._store, this._profile);
+  AppController(this._store, this._profile, this.ledger);
 
   final ProfileStore _store;
   BusinessProfile? _profile;
 
-  static Future<AppController> load(ProfileStore store) async =>
-      AppController(store, await store.load());
+  /// [ledger] خالی باشد، دیتابیس در حافظه ساخته می‌شود (برای تست).
+  static Future<AppController> load(
+    ProfileStore store, {
+    Ledger? ledger,
+  }) async => AppController(
+    store,
+    await store.load(),
+    ledger ??
+        Ledger.open(openLedgerDbInMemory(), deviceId: await store.deviceId()),
+  );
+
+  /// دفاتر و انبار این کسب‌وکار.
+  final Ledger ledger;
+
+  /// بعد از هر ثبت در دفاتر صدا زده می‌شود تا صفحه‌ها اعداد تازه را نشان دهند.
+  void ledgerChanged() => notifyListeners();
 
   BusinessProfile? get profile => _profile;
   bool get isSetUp => _profile != null;

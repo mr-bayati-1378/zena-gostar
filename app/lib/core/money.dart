@@ -43,6 +43,15 @@ class Money implements Comparable<Money> {
 
   Decimal get toman => (rial / Decimal.fromInt(10)).toDecimal();
 
+  /// مبلغ به ریال صحیح، برای ذخیره در دیتابیس. ریالِ اعشاری وجود ندارد؛
+  /// اگر مبلغ کسر ریال داشته باشد خطا می‌دهد (هیچ چیز بی‌صدا گرد نمی‌شود).
+  int get rialInt {
+    if (!rial.isInteger) {
+      throw ArgumentError('مبلغ کسری از ریال دارد: $rial');
+    }
+    return rial.toBigInt().toInt();
+  }
+
   Money operator +(Money other) => Money._(rial + other.rial);
   Money operator -(Money other) => Money._(rial - other.rial);
 

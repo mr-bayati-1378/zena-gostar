@@ -335,6 +335,83 @@ class BottomAction extends StatelessWidget {
   );
 }
 
+/// سطر فرم به سبک تنظیمات: عنوان در یک طرف، فیلد در طرف دیگر.
+class FieldRow extends StatelessWidget {
+  const FieldRow({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.suffix,
+    this.keyboardType,
+    this.onChanged,
+    this.error = false,
+    this.ltr = false,
+    this.autofocus = false,
+    this.maxLength = 60,
+  });
+  final String label;
+  final TextEditingController controller;
+  final String? hint;
+
+  /// واحد بعد از عدد، مثل «تومان» یا «کارتن».
+  final String? suffix;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+
+  /// مقدار نامعتبر است؛ عنوان قرمز می‌شود (پیام خطا زیر گروه می‌آید).
+  final bool error;
+  final bool ltr;
+  final bool autofocus;
+  final int maxLength;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: S.rowMin),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(start: 16, end: 14),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 128,
+            child: Text(
+              label,
+              style: T.body.copyWith(color: error ? C.danger : C.label),
+            ),
+          ),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              autofocus: autofocus,
+              keyboardType: keyboardType,
+              onChanged: onChanged,
+              maxLength: maxLength,
+              style: ltr ? T.code : T.body,
+              textDirection: ltr ? TextDirection.ltr : null,
+              textAlign: ltr ? TextAlign.left : TextAlign.start,
+              decoration: InputDecoration(
+                hintText: hint,
+                hintStyle: T.body.copyWith(color: C.tertiary),
+                counterText: '',
+                filled: false,
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+            ),
+          ),
+          if (suffix != null) ...[
+            const SizedBox(width: 8),
+            Text(suffix!, style: T.footnote),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
 void showNote(BuildContext context, String text) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

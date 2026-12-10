@@ -8,7 +8,10 @@ import 'package:zena_gostar/app.dart';
 import 'package:zena_gostar/app_state.dart';
 import 'package:zena_gostar/core/business.dart';
 import 'package:zena_gostar/core/money.dart';
+import 'package:zena_gostar/core/quantity.dart';
 import 'package:zena_gostar/data/profile_store.dart';
+import 'package:zena_gostar/ledger/drafts.dart';
+import 'package:zena_gostar/ledger/ledger.dart';
 
 Future<void> _loadFonts() async {
   final vaz = FontLoader('Vazirmatn');
@@ -16,8 +19,9 @@ Future<void> _loadFonts() async {
     vaz.addFont(rootBundle.load('assets/fonts/Vazirmatn-FD-$w.ttf'));
   }
   await vaz.load();
-  await (FontLoader('packages/lucide_icons_flutter/Lucide')
-        ..addFont(rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf')))
+  await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
+        rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+      ))
       .load();
 }
 
@@ -38,12 +42,18 @@ void main() {
 
     Future<void> shot(WidgetTester t, String name) async {
       await t.pumpAndSettle();
-      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$device-$name.png'));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('out/$device-$name.png'),
+      );
     }
 
     Future<void> tap(WidgetTester t, String text) async {
-      await t.scrollUntilVisible(find.text(text), 200,
-          scrollable: find.byType(Scrollable).last);
+      await t.scrollUntilVisible(
+        find.text(text),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       await t.tap(find.text(text).first);
       await t.pumpAndSettle();
     }
@@ -86,10 +96,91 @@ void main() {
       final b = await AppController.load(MemoryProfileStore());
       await t.pumpWidget(ZenaApp(controller: b, now: DateTime(2026, 12, 10)));
       await tap(t, 'به کسب‌وکاری که داری وصل شو');
-      await t.enterText(find.byType(TextField), ConnectionCode.encode(a.profile!));
+      await t.enterText(
+        find.byType(TextField),
+        ConnectionCode.encode(a.profile!),
+      );
       await shot(t, '9-join');
       await tap(t, 'وصل شو');
       await shot(t, '10-home-services');
+    });
+
+    testWidgets('$device: کالاها و انبار', (t) async {
+      await setSize(t);
+      final app = await AppController.load(MemoryProfileStore());
+      await app.createBusiness(
+        name: 'فروشگاه رضایی',
+        kind: BusinessKind.retail,
+        capabilities: kindPresets[BusinessKind.retail]!,
+        unit: MoneyUnit.toman,
+      );
+      final l = app.ledger;
+      final t0 = DateTime.utc(2026, 12, 1, 8);
+      void item(
+        String name,
+        String unit,
+        int buy,
+        int sell,
+        String qty, {
+        String? min,
+      }) {
+        final id = l.addItem(
+          name: name,
+          unit: unit,
+          purchasePrice: Money.fromToman(buy),
+          salePrice: Money.fromToman(sell),
+          minStock: min == null ? null : Qty.tryParse(min),
+        );
+        l.post(
+          OpeningStockDraft(
+            lines: [
+              CostLine(
+                itemId: id,
+                qty: Qty.tryParse(qty)!,
+                unitCost: Money.fromToman(buy),
+              ),
+            ],
+            occurredAt: t0,
+          ),
+        );
+      }
+
+      item('برنج طارم هاشمی', 'کیلو', 98000, 125000, '84.5', min: '20');
+      item('روغن سرخ‌کردنی ۱٫۵ لیتری', 'عدد', 210000, 245000, '6', min: '10');
+      item('چای کله‌مورچه ۵۰۰ گرمی', 'بسته', 185000, 220000, '32');
+      item('شکر سفید', 'کیلو', 52000, 64000, '140');
+      item('رب گوجه ۸۰۰ گرمی', 'عدد', 89000, 105000, '3', min: '12');
+      final rice = l.items(query: 'برنج').single.id;
+      l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(
+              itemId: rice,
+              qty: Qty.of(12),
+              unitPrice: Money.fromToman(125000),
+            ),
+          ],
+          payments: [Settlement.cash(Money.fromToman(1500000))],
+          occurredAt: DateTime.utc(2026, 12, 8, 10),
+        ),
+      );
+      app.ledgerChanged();
+
+      await t.pumpWidget(ZenaApp(controller: app, now: DateTime(2026, 12, 10)));
+      await shot(t, '11-home-stock');
+      await tap(t, 'کالاها و انبار');
+      await shot(t, '12-inventory');
+      await tap(t, 'برنج طارم هاشمی');
+      await shot(t, '13-item');
+      await tap(t, 'شمردم؛ موجودی را درست کن');
+      await t.enterText(find.byType(TextField), '70');
+      await shot(t, '14-count');
+      t.state<NavigatorState>(find.byType(Navigator)).pop();
+      await t.pumpAndSettle();
+      t.state<NavigatorState>(find.byType(Navigator)).pop();
+      await t.pumpAndSettle();
+      await tap(t, 'کالای تازه');
+      await shot(t, '15-item-form');
     });
   }
 }

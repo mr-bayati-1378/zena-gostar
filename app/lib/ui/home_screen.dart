@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../core/actions.dart';
+import '../core/digits.dart';
 import '../core/jalali.dart';
+import '../ledger/ledger.dart';
+import 'inventory_screen.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
 import 'visuals.dart';
@@ -57,6 +60,7 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
+          if (needsStock(profile.capabilities)) _InventoryRow(),
           Group(
             header: 'چه شد؟',
             children: [
@@ -81,6 +85,31 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// ورودی «کالاها و انبار» با خلاصه: چند کالا، چندتا رو به اتمام.
+class _InventoryRow extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l = AppScope.of(context).ledger;
+    final count = l.items(kind: ItemKind.goods).length;
+    final low = l.stockList(onlyLow: true).length;
+    return Group(
+      children: [
+        ListRow(
+          title: 'کالاها و انبار',
+          subtitle: count == 0
+              ? 'کالاهایت را تعریف کن'
+              : '${toFaDigits('$count')} کالا'
+                    '${low == 0 ? '' : '، ${toFaDigits('$low')} تا رو به اتمام'}',
+          leading: const IconBadge(LucideIcons.package, C.gray),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const InventoryScreen()),
+          ),
+        ),
+      ],
     );
   }
 }

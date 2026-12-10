@@ -49,3 +49,6 @@ app.*.map.json
 
 # screenshots rendered by test_screens
 /test_screens/out/
+
+# Kotlin build cache
+/android/.kotlin/
