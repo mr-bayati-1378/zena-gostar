@@ -15,7 +15,7 @@ library;
 
 import 'package:sqlite3/sqlite3.dart';
 
-const schemaVersion = 1;
+const schemaVersion = 2;
 
 Database openLedgerDb(String path) => _prepare(sqlite3.open(path));
 
@@ -35,6 +35,7 @@ void _migrate(Database db) {
   db.execute('BEGIN');
   try {
     if (current < 1) db.execute(_v1);
+    if (current < 2) db.execute(_v2);
     db.execute('PRAGMA user_version = $schemaVersion');
     db.execute('COMMIT');
   } catch (_) {
@@ -279,4 +280,141 @@ BEGIN SELECT RAISE(ABORT, '$t is immutable: post a reversing event instead'); EN
 CREATE TRIGGER ${t}_no_delete BEFORE DELETE ON $t
 BEGIN SELECT RAISE(ABORT, '$t is immutable: post a reversing event instead'); END;
 ''').join()}
+''';
+
+// ───────────── نسخه ۲: همگام‌سازی ─────────────
+
+/// جدول‌های اطلاعات پایه که بین دستگاه‌ها همگام می‌شوند (آخرین تغییر برنده است).
+/// کلید: اسم جدول، مقدار: ستون کلید اصلی.
+const syncMasterTables = {
+  'accounts': 'id',
+  'parties': 'id',
+  'warehouses': 'id',
+  'item_groups': 'id',
+  'items': 'id',
+  'item_units': 'id',
+  'cheques': 'id',
+  'saved_drafts': 'id',
+  'settings': 'key',
+};
+
+/// جدول‌های دفتر که همگام می‌شوند (فقط اضافه می‌شوند، هیچ‌وقت عوض نمی‌شوند).
+const syncLedgerTables = {
+  'events': 'id',
+  'event_lines': 'id',
+  'journal_lines': 'id',
+  'stock_moves': 'id',
+  'bank_statements': 'id',
+  'reconciled_lines': 'journal_line_id',
+  'audit_log': 'id',
+};
+
+/// تنظیم‌هایی که مال کسب‌وکارند (نه این دستگاه) و همگام می‌شوند.
+const syncedSettingKeys = [
+  'vat_enabled',
+  'vat_rate_bp',
+  'locked_until',
+  'profile',
+];
+
+final _settingKeys = syncedSettingKeys.map((k) => "'$k'").join(',');
+
+String _syncTriggers() {
+  final b = StringBuffer();
+  void trigger(
+    String table,
+    String pk,
+    String on, {
+    String? extra,
+    String row = 'NEW',
+  }) {
+    b.writeln(
+      'CREATE TRIGGER sync_${table}_${on.toLowerCase()} AFTER $on ON $table\n'
+      'WHEN (SELECT applying FROM sync_ctl) = 0'
+      '${extra == null ? '' : ' AND $extra'}\n'
+      'BEGIN\n'
+      // جای ردیف در صف عوض نمی‌شود (ترتیب ساخت حفظ شود)؛ فقط نسخه‌اش بالا می‌رود
+      "  INSERT OR IGNORE INTO sync_outbox (tbl, row_id) VALUES ('$table', $row.$pk);\n"
+      "  UPDATE sync_outbox SET ver = ver + 1 WHERE tbl = '$table' AND row_id = $row.$pk;\n"
+      'END;',
+    );
+  }
+
+  for (final MapEntry(key: t, value: pk) in syncMasterTables.entries) {
+    if (t == 'settings') {
+      trigger(t, pk, 'INSERT', extra: 'NEW.key IN ($_settingKeys)');
+      trigger(t, pk, 'UPDATE', extra: 'NEW.key IN ($_settingKeys)');
+      trigger(t, pk, 'DELETE', extra: 'OLD.key IN ($_settingKeys)', row: 'OLD');
+    } else {
+      // ردیف‌های سیستمی روی همه دستگاه‌ها یکسان ساخته می‌شوند؛ ساخته شدنشان
+      // فرستاده نمی‌شود (ولی تغییرشان چرا).
+      trigger(
+        t,
+        pk,
+        'INSERT',
+        extra: "NEW.$pk NOT LIKE 'sys:%' AND NEW.$pk <> 'wh:main'",
+      );
+      trigger(t, pk, 'UPDATE');
+    }
+  }
+  for (final MapEntry(key: t, value: pk) in syncLedgerTables.entries) {
+    trigger(t, pk, 'INSERT');
+  }
+  return b.toString();
+}
+
+/// هر چه قبل از این نسخه ثبت شده در صف فرستادن می‌رود تا اولین همگام‌سازی
+/// کل دفتر را به سرور بدهد.
+String _syncBackfill() {
+  final b = StringBuffer();
+  final all = {...syncMasterTables, ...syncLedgerTables};
+  for (final MapEntry(key: t, value: pk) in all.entries) {
+    final where = t == 'settings'
+        ? "key IN ($_settingKeys) AND NOT (key = 'vat_enabled' AND value = '0') "
+              "AND NOT (key = 'vat_rate_bp' AND value = '1000')"
+        : syncMasterTables.containsKey(t)
+        ? "$pk NOT LIKE 'sys:%' AND $pk <> 'wh:main'"
+        : '1';
+    b.writeln(
+      "INSERT INTO sync_outbox (tbl, row_id) SELECT '$t', $pk FROM $t WHERE $where ORDER BY rowid;",
+    );
+  }
+  return b.toString();
+}
+
+final _v2 =
+    '''
+-- وضعیت همگام‌سازی این دستگاه (یک ردیف).
+CREATE TABLE sync_ctl (
+  id            INTEGER PRIMARY KEY CHECK (id = 1),
+  -- 1 یعنی داریم تغییر دستگاه‌های دیگر را می‌نویسیم؛ نباید دوباره در صف فرستادن برود
+  applying      INTEGER NOT NULL DEFAULT 0,
+  server_url    TEXT,
+  business_id   TEXT,
+  sync_key      TEXT,
+  cursor        INTEGER NOT NULL DEFAULT 0,   -- آخرین شماره تغییری که از سرور گرفته‌ایم
+  last_sync_at  TEXT,
+  last_error    TEXT
+);
+INSERT INTO sync_ctl (id) VALUES (1);
+
+-- صف فرستادن: ردیف‌هایی که روی این دستگاه ساخته یا عوض شده‌اند، به ترتیب.
+CREATE TABLE sync_outbox (
+  n       INTEGER PRIMARY KEY AUTOINCREMENT,
+  tbl     TEXT NOT NULL,
+  row_id  TEXT NOT NULL,
+  -- با هر تغییر دوباره ردیف بالا می‌رود؛ اگر وسط فرستادن عوض شود در صف می‌ماند
+  ver     INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (tbl, row_id)
+);
+
+-- چیزهایی که هنگام یکی کردن دو دستگاه با هم نخواند و کاربر باید بداند.
+CREATE TABLE sync_conflicts (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  at       TEXT NOT NULL,
+  message  TEXT NOT NULL
+);
+
+${_syncBackfill()}
+${_syncTriggers()}
 ''';

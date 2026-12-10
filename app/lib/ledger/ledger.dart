@@ -218,6 +218,13 @@ class Ledger {
   }
 
   /// بستن دوره: هیچ رویدادی با تاریخ تا این روز ثبت نمی‌شود.
+  /// پروفایل کسب‌وکار (JSON)؛ در دفتر نگه داشته می‌شود تا با همگام‌سازی به
+  /// دستگاه‌های دیگر برسد.
+  String? get profileJson => _setting('profile');
+  set profileJson(String? json) {
+    if (json != _setting('profile')) _setSetting('profile', json);
+  }
+
   /// حالت حسابدار: تراز آزمایشی، ترازنامه و سندها دیده می‌شوند.
   bool get accountantMode => _setting('accountant_mode') == '1';
   set accountantMode(bool on) => _setSetting('accountant_mode', on ? '1' : '0');

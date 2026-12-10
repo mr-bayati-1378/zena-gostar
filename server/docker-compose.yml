@@ -1,0 +1,43 @@
+# نصب روی سرور:  cp .env.example .env  ←  رمزها را عوض کن  ←  docker compose up -d
+# جلوی پورت 8080 حتماً HTTPS بگذار (Caddy، Nginx یا مشابه).
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: zena
+      POSTGRES_PASSWORD: ${ZENA_DB_PASSWORD:?ZENA_DB_PASSWORD را در .env بگذار}
+      POSTGRES_DB: zena
+    volumes:
+      - zena-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zena"]
+      interval: 5s
+      retries: 10
+
+  server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ZENA_DATABASE_URL: postgresql://zena:${ZENA_DB_PASSWORD}@db:5432/zena
+      ZENA_SIGNUP_TOKEN: ${ZENA_SIGNUP_TOKEN:-}
+      ZENA_LLM_BASE_URL: ${ZENA_LLM_BASE_URL:-}
+      ZENA_LLM_MODEL: ${ZENA_LLM_MODEL:-}
+      ZENA_LLM_VISION_MODEL: ${ZENA_LLM_VISION_MODEL:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  # مدل زبانی محلی (اختیاری). بعد از بالا آمدن:  docker compose exec llm ollama pull <model>
+  llm:
+    image: ollama/ollama
+    profiles: ["ai"]
+    restart: unless-stopped
+    volumes:
+      - zena-llm:/root/.ollama
+
+volumes:
+  zena-db:
+  zena-llm:

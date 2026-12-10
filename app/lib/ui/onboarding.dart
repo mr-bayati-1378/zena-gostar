@@ -300,6 +300,7 @@ class _JoinStep extends StatefulWidget {
 class _JoinStepState extends State<_JoinStep> {
   final _code = TextEditingController();
   BusinessProfile? _profile;
+  SyncLink? _link;
   String? _error;
 
   @override
@@ -317,6 +318,7 @@ class _JoinStepState extends State<_JoinStep> {
       }
       try {
         _profile = ConnectionCode.decode(text);
+        _link = ConnectionCode.decodeSync(text);
         _error = null;
       } on FormatException catch (e) {
         _profile = null;
@@ -395,7 +397,7 @@ class _JoinStepState extends State<_JoinStep> {
           icon: LucideIcons.link,
           onPressed: p == null
               ? null
-              : () => AppScope.of(context).joinBusiness(p),
+              : () => AppScope.of(context).joinBusiness(p, link: _link),
         ),
       ),
     );

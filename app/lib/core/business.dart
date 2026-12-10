@@ -151,23 +151,47 @@ class BusinessProfile {
   int get hashCode => jsonEncode(toJson()).hashCode;
 }
 
+/// نشانی سرور همگام‌سازی و کلید دفتر این کسب‌وکار.
+class SyncLink {
+  const SyncLink(this.url, this.key);
+  final String url;
+  final String key;
+}
+
 /// کد اتصال دستگاه دوم.
 ///
-/// تا وقتی سرور ساخته نشده، کد خودِ تنظیمات را حمل می‌کند تا دستگاه دوم
-/// بدون اینترنت هم دقیقاً همان برنامه را بسازد. بعد از ساخت سرور، کد فقط
-/// یک شناسه کوتاه می‌شود و تنظیمات و داده‌ها از سرور می‌آیند.
+/// کد خودِ تنظیمات را حمل می‌کند تا دستگاه دوم بدون اینترنت هم دقیقاً همان
+/// برنامه را بسازد. اگر همگام‌سازی روشن باشد، نشانی سرور و کلید دفتر هم در کد
+/// است و دستگاه دوم بعد از وصل شدن همه داده‌ها را از سرور می‌گیرد.
 abstract final class ConnectionCode {
   static const _prefix = 'ZG1';
 
-  static String encode(BusinessProfile p) {
+  /// اگر همگام‌سازی روشن باشد [sync] هم در کد می‌رود تا دستگاه دوم به همان
+  /// سرور و همان دفتر وصل شود. در این حالت کد مثل کلید است.
+  static String encode(BusinessProfile p, {SyncLink? sync}) {
+    final json = {
+      ...p.toJson(),
+      if (sync != null) 'sync': {'url': sync.url, 'key': sync.key},
+    };
     final body = base64Url
-        .encode(zlib.encode(utf8.encode(jsonEncode(p.toJson()))))
+        .encode(zlib.encode(utf8.encode(jsonEncode(json))))
         .replaceAll('=', '');
     return '$_prefix-$body-${_checksum(body)}';
   }
 
   /// اگر کد دست‌کاری یا ناقص کپی شده باشد [FormatException] می‌دهد.
-  static BusinessProfile decode(String code) {
+  static BusinessProfile decode(String code) =>
+      BusinessProfile.fromJson(_json(code));
+
+  /// نشانی سرور و کلید همگام‌سازی، اگر در کد باشد.
+  static SyncLink? decodeSync(String code) {
+    final sync = _json(code)['sync'];
+    if (sync is! Map) return null;
+    final url = sync['url'], key = sync['key'];
+    return url is String && key is String ? SyncLink(url, key) : null;
+  }
+
+  static Map<String, Object?> _json(String code) {
     // بدنه base64url است و خودش ممکن است «-» داشته باشد؛ پس از دو سر جدا می‌کنیم.
     final s = code.replaceAll(RegExp(r'\s'), '');
     final last = s.lastIndexOf('-');
@@ -183,7 +207,7 @@ abstract final class ConnectionCode {
       final json = jsonDecode(
         utf8.decode(zlib.decode(base64Url.decode(padded))),
       );
-      return BusinessProfile.fromJson((json as Map).cast<String, Object?>());
+      return (json as Map).cast<String, Object?>();
     } on FormatException {
       rethrow;
     } catch (_) {

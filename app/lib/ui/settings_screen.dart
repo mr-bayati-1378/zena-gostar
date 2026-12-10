@@ -11,6 +11,7 @@ import '../core/digits.dart';
 import '../ledger/ledger.dart';
 import '../core/money.dart';
 import 'onboarding.dart' show capabilityGroups;
+import 'sync_screen.dart';
 import 'theme.dart';
 import 'visuals.dart';
 import 'widgets.dart';
@@ -134,6 +135,21 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => _push(context, const _ShareCode()),
               ),
               ListRow(
+                title: 'همگام‌سازی',
+                subtitle: !app.sync.isOn
+                    ? 'خاموش؛ داده‌ها فقط روی همین دستگاه است'
+                    : app.sync.lastError != null
+                    ? 'وصل نشد؛ دوباره امتحان می‌شود'
+                    : 'روشن',
+                leading: IconBadge(
+                  LucideIcons.cloud,
+                  app.sync.isOn && app.sync.lastError == null
+                      ? C.green
+                      : C.gray,
+                ),
+                onTap: () => _push(context, const SyncScreen()),
+              ),
+              ListRow(
                 title: 'گرفتن تنظیمات تازه از کد',
                 subtitle: 'اگر روی دستگاه دیگر چیزی را عوض کرده‌ای',
                 leading: const IconBadge(LucideIcons.refreshCw, C.gray),
@@ -203,7 +219,9 @@ class _ShareCode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final code = ConnectionCode.encode(AppScope.of(context).profile!);
+    final app = AppScope.of(context);
+    final link = app.syncLink;
+    final code = ConnectionCode.encode(app.profile!, sync: link);
     return Scaffold(
       appBar: PageBar(title: const Text('وصل کردن دستگاه دیگر')),
       body: PageColumn(
@@ -218,9 +236,11 @@ class _ShareCode extends StatelessWidget {
           ),
           Group(
             header: 'کد اتصال',
-            footer:
-                'تا وقتی همگام‌سازی آنلاین ساخته نشده، اگر این‌جا تنظیمات را عوض کنی، '
-                'روی دستگاه دیگر «گرفتن تنظیمات تازه از کد» را بزن.',
+            footer: link == null
+                ? 'همگام‌سازی خاموش است: این کد فقط تنظیمات را می‌برد، نه خرید و فروش‌ها را. '
+                      'برای یکی شدن داده‌ها اول «همگام‌سازی» را روشن کن.'
+                : 'این کد کلید دفتر توست: هر کس آن را داشته باشد حساب‌هایت را می‌بیند. '
+                      'فقط به دستگاه خودت یا همکار مطمئن بده.',
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
