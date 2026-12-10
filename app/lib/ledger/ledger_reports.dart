@@ -634,6 +634,19 @@ extension LedgerReports on Ledger {
     source: DraftSource.values.asNameMap()[r['source']] ?? DraftSource.user,
   );
 
+  /// از هر کالای یک فاکتور، چقدرش قبلاً برگشت خورده (برگشتی‌های باطل‌شده حساب نمی‌شوند).
+  Map<String, Qty> returnedQty(String eventId) => {
+    for (final r in db.select(
+      '''SELECT l.item_id, SUM(l.qty_milli) q FROM event_lines l JOIN events e ON e.id = l.event_id
+        WHERE e.ref_event_id = ? AND e.reverses_id IS NULL
+          AND e.kind IN ('saleReturn', 'purchaseReturn')
+          AND NOT EXISTS (SELECT 1 FROM events x WHERE x.reverses_id = e.id)
+        GROUP BY l.item_id''',
+      [eventId],
+    ))
+      r['item_id'] as String: Qty.milli(r['q'] as int),
+  };
+
   List<EventLineInfo> eventLines(String eventId) => [
     for (final r in db.select(
       '''SELECT l.*, i.name, i.unit FROM event_lines l JOIN items i ON i.id = l.item_id

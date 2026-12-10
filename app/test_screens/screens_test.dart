@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zena_gostar/app.dart';
 import 'package:zena_gostar/app_state.dart';
+import 'package:zena_gostar/ui/events_screen.dart';
 import 'package:zena_gostar/assistant/assistant.dart';
 import 'package:zena_gostar/core/business.dart';
 import 'package:zena_gostar/core/money.dart';
@@ -509,6 +510,89 @@ void main() {
       await t.pumpAndSettle();
       await tap(t, 'همگام‌سازی');
       await shot(t, '44-sync-off');
+    });
+
+    testWidgets('$device: برگشت و تولید', (t) async {
+      await setSize(t);
+      final app = await AppController.load(MemoryProfileStore());
+      await app.createBusiness(
+        name: 'شیرینی‌پزی رضایی',
+        kind: BusinessKind.production,
+        capabilities: kindPresets[BusinessKind.production]!,
+        unit: MoneyUnit.toman,
+      );
+      final l = app.ledger;
+      final flour = l.addItem(name: 'آرد', unit: 'کیلو');
+      final sugar = l.addItem(name: 'شکر', unit: 'کیلو');
+      final cake = l.addItem(
+        name: 'کیک یزدی',
+        unit: 'عدد',
+        salePrice: Money.fromToman(18000),
+      );
+      l.post(
+        OpeningStockDraft(
+          lines: [
+            CostLine(
+              itemId: flour,
+              qty: Qty.of(50),
+              unitCost: Money.fromToman(30000),
+            ),
+            CostLine(
+              itemId: sugar,
+              qty: Qty.of(20),
+              unitCost: Money.fromToman(50000),
+            ),
+            CostLine(
+              itemId: cake,
+              qty: Qty.of(100),
+              unitCost: Money.fromToman(12500),
+            ),
+          ],
+        ),
+      );
+      final customer = l.addParty(name: 'کافه نارنج');
+      final sale = l.post(
+        SaleDraft(
+          lines: [
+            InvoiceLine(
+              itemId: cake,
+              qty: Qty.of(60),
+              unitPrice: Money.fromToman(18000),
+            ),
+          ],
+          payments: const [],
+          partyId: customer,
+        ),
+      );
+      app.ledgerChanged();
+      await t.pumpWidget(ZenaApp(controller: app, now: DateTime(2026, 12, 10)));
+      await tap(t, 'تولید کردم');
+      await tap(t, 'انتخاب محصول');
+      await tap(t, 'کیک یزدی');
+      await t.enterText(find.byType(TextField).first, '40');
+      await tap(t, 'افزودن ماده');
+      await tap(t, 'آرد');
+      await t.enterText(find.byType(TextField).last, '10');
+      await tap(t, 'تأیید');
+      await tap(t, 'ماده دیگر');
+      await tap(t, 'شکر');
+      await t.enterText(find.byType(TextField).last, '4');
+      await shot(t, '45-produce-qty');
+      await tap(t, 'تأیید');
+      await shot(t, '46-produce');
+      await tap(t, 'ادامه');
+      await shot(t, '47-produce-confirm');
+      final nav = t.state<NavigatorState>(find.byType(Navigator));
+      nav.popUntil((r) => r.isFirst);
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => EventScreen(eventId: sale.id)),
+      );
+      await t.pumpAndSettle();
+      await shot(t, '48-sale-event');
+      await tap(t, 'مشتری جنس را پس آورد');
+      await shot(t, '49-return');
+      await tap(t, 'ادامه');
+      await shot(t, '50-return-confirm');
     });
   }
 }

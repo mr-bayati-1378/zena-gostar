@@ -13,6 +13,7 @@ import '../ledger/ledger.dart';
 import '../ledger/drafts.dart';
 import 'event_flow.dart';
 import 'events_screen.dart';
+import 'more_events.dart';
 import 'assistant_screen.dart';
 import 'cheques_screen.dart';
 import 'inventory_screen.dart';
@@ -33,9 +34,6 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = AppScope.of(context).profile!;
     final today = now ?? DateTime.now();
-    void soon(String what) =>
-        showNote(context, '«$what» در مرحله‌های بعد ساخته می‌شود.');
-
     return Scaffold(
       appBar: PageBar(
         centerTitle: false,
@@ -67,10 +65,11 @@ class HomeScreen extends StatelessWidget {
                   leading: IconBadge(a.icon, a.color),
                   onTap: () {
                     final kind = _ledgerKind(a);
-                    if (kind == null) return soon(a.label);
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => EventFlow(kind: kind),
+                        builder: (_) => kind == null
+                            ? const ProduceScreen()
+                            : EventFlow(kind: kind),
                       ),
                     );
                   },

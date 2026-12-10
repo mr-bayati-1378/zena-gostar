@@ -804,10 +804,13 @@ class ConfirmScreen extends StatelessWidget {
       _ => (null, const <Settlement>[]),
     };
     final party = partyId == null ? null : l.party(partyId).name;
+    final isReturn =
+        d.kind == LedgerKind.saleReturn || d.kind == LedgerKind.purchaseReturn;
     final incoming =
         d.kind == LedgerKind.sale ||
         d.kind == LedgerKind.service ||
-        d.kind == LedgerKind.receive;
+        d.kind == LedgerKind.receive ||
+        d.kind == LedgerKind.purchaseReturn;
     final paid = payments.fold(Money.zero, (s, p) => s + p.amount);
     final rest = preview.amount - paid;
 
@@ -846,7 +849,16 @@ class ConfirmScreen extends StatelessWidget {
         (LucideIcons.user, C.gray, 'طلب تو از $party ${m(paid)} کم می‌شود.'),
       if (party != null && d.kind == LedgerKind.pay)
         (LucideIcons.user, C.gray, 'بدهی تو به $party ${m(paid)} کم می‌شود.'),
+      if (party != null && isReturn && !rest.isZero && !rest.isNegative)
+        (
+          LucideIcons.user,
+          C.gray,
+          d.kind == LedgerKind.saleReturn
+              ? '${m(rest)} از حساب $party کم می‌شود.'
+              : '${m(rest)} از بدهی تو به $party کم می‌شود.',
+        ),
       if (party != null &&
+          !isReturn &&
           !rest.isZero &&
           !rest.isNegative &&
           d.kind != LedgerKind.receive &&
@@ -879,7 +891,9 @@ class ConfirmScreen extends StatelessWidget {
                   _sum('مالیات ارزش افزوده', m(Money.fromRial(inv.tax))),
               ],
               ListRow(
-                title: inv == null ? 'مبلغ' : 'جمع کل',
+                title: d.kind == LedgerKind.produce
+                    ? 'بهای مواد مصرف‌شده'
+                    : (inv == null ? 'مبلغ' : 'جمع کل'),
                 trailing: Text(m(preview.amount), style: T.title),
               ),
             ],

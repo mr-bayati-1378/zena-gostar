@@ -2,6 +2,8 @@
 /// «برگرداندن» یک رویداد معکوس ثبت می‌کند و هر دو در تاریخچه می‌مانند.
 library;
 
+import 'more_events.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -150,6 +152,25 @@ class EventScreen extends StatelessWidget {
                             style: T.amount,
                           ),
                   ),
+              ],
+            ),
+          if (canReverse &&
+              lines.isNotEmpty &&
+              (e.kind == LedgerKind.sale || e.kind == LedgerKind.purchase))
+            Group(
+              children: [
+                ListRow(
+                  title: e.kind == LedgerKind.sale
+                      ? 'مشتری جنس را پس آورد'
+                      : 'جنس را پس دادم',
+                  subtitle: 'همه یا بخشی از این فاکتور',
+                  leading: const IconBadge(LucideIcons.packageOpen, C.gray),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ReturnScreen(eventId: e.id),
+                    ),
+                  ),
+                ),
               ],
             ),
           if (canReverse)
